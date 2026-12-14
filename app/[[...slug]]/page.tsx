@@ -114,14 +114,16 @@ async function loadPublishedContent(): Promise<{
         row.bedrooms && `${row.bedrooms} chambres`,
         row.bathrooms && `${row.bathrooms} salles d’eau`,
       ].filter(Boolean);
+      const hasAmount = row.price_amount !== null && row.price_amount !== undefined && Boolean(row.currency);
       const amount =
-        row.price_amount && row.currency
+        hasAmount
           ? new Intl.NumberFormat("fr-FR", { style: "currency", currency: row.currency }).format(
               row.price_amount,
             )
           : "Prix sur demande";
-      const period =
-        row.pricing_period === "night" ? " / nuit" : row.pricing_period === "month" ? " / mois" : "";
+      const period = hasAmount
+        ? row.pricing_period === "night" ? " / nuit" : row.pricing_period === "month" ? " / mois" : ""
+        : "";
 
       return {
         id: row.id,
@@ -130,7 +132,9 @@ async function loadPublishedContent(): Promise<{
         city: [row.city, row.municipality, row.neighborhood].filter(Boolean).join(", "),
         type,
         meta: [...areas, ...rooms].join(" · ") || row.short_description || "Détails disponibles sur demande",
-        price: `${amount}${period}${row.is_negotiable ? " · à discuter" : ""}`,
+        price: hasAmount
+          ? `${amount}${period}${row.is_negotiable ? " · à discuter" : ""}`
+          : row.is_negotiable ? "Prix à discuter" : "Prix sur demande",
         priceAmount: row.price_amount,
         isNegotiable: row.is_negotiable,
         currency: row.currency,

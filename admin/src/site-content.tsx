@@ -71,6 +71,7 @@ function cleanFileName(name: string) {
 
 function inferCategory(file: File): MediaCategory {
   const path = (file.webkitRelativePath || file.name).toLowerCase();
+  if (path.includes("cleaner") || path.includes("cleaning") || path.includes("nettoyage")) return "cleaning";
   if (path.includes("amenagement") || path.includes("aménagement")) return "moving";
   if (path.includes("construction")) return "construction";
   if (path.includes("plan-3d") || path.includes("plan_3d")) return "architecture";
@@ -125,6 +126,7 @@ export default function SiteContentPage() {
   const [importingProjectMedia, setImportingProjectMedia] = useState(false);
   const [projectImportProgress, setProjectImportProgress] = useState({ current: 0, total: 0, file: "" });
   const [filter, setFilter] = useState<MediaCategory | "all">("all");
+  const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null);
 
   const loadContent = useCallback(async () => {
     if (!supabase) {
@@ -155,6 +157,10 @@ export default function SiteContentPage() {
     () => filter === "all" ? assets : assets.filter((asset) => asset.category === filter),
     [assets, filter],
   );
+  const selectedAsset = visibleAssets.find((asset) => asset.id === selectedAssetId) ?? visibleAssets[0];
+  const assetUrl = (asset: MediaAsset) => asset.storage_path.startsWith("local:")
+    ? getLocalMediaUrl(asset.storage_path)
+    : supabase?.storage.from("site-media").getPublicUrl(asset.storage_path).data.publicUrl ?? "";
 
   const saveService = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -438,31 +444,39 @@ export default function SiteContentPage() {
           <section className="media-library-section">
             <div className="media-library-toolbar"><div><h2>Bibliothèque médias</h2><p>{assets.length} fichier(s) · seuls les médias publiés apparaissent sur le site.</p></div><div className="media-library-actions"><select value={filter} onChange={(event) => setFilter(event.target.value as MediaCategory | "all")}><option value="all">Tous les classements</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.label}</option>)}</select><button className="btn btn-secondary" type="button" disabled={importingProjectMedia} onClick={() => { void importProjectMediaToStorage(); }}>{importingProjectMedia ? <><LoaderCircle size={16} className="spin" /> Import {Math.min(Math.floor(projectImportProgress.current), projectImportProgress.total)}/{projectImportProgress.total}</> : <><UploadCloud size={16} /> Importer les médias du projet</>}</button></div></div>
             {importingProjectMedia && <div className="media-progress project-media-progress"><span style={{ width: `${projectImportProgress.total ? Math.min(100, projectImportProgress.current / projectImportProgress.total * 100) : 0}%` }} /><small>{projectImportProgress.file} · les fichiers restent visibles pendant le transfert.</small></div>}
-            <div className="media-admin-grid">
-              {visibleAssets.map((asset) => {
-                const url = asset.storage_path.startsWith("local:")
-                  ? getLocalMediaUrl(asset.storage_path)
-                  : supabase?.storage.from("site-media").getPublicUrl(asset.storage_path).data.publicUrl ?? "";
-                const video = asset.mime_type.startsWith("video/");
-                return <article className="panel media-admin-card" key={asset.id}>
-                  <div className="media-preview">{video ? <ExclusiveVideo src={url} controls preload="metadata" /> : <img src={url} alt={asset.alt_text || asset.title} loading="lazy" />}{video && <span><Film size={14} /> Vidéo</span>}</div>
+            {selectedAsset ? (
+              <div className="media-library-browser">
+                <div className="media-library-preview">
+                  {selectedAsset.mime_type.startsWith("video/")
+                    ? <ExclusiveVideo src={assetUrl(selectedAsset)} controls playsInline muted={false} preload="metadata" />
+                    : <img src={assetUrl(selectedAsset)} alt={selectedAsset.alt_text || selectedAsset.title} />}
+                </div>
+                <div className="media-library-thumbnails" aria-label="Choisir un média">
+                  {visibleAssets.map((asset) => {
+                    const video = asset.mime_type.startsWith("video/");
+                    return <button type="button" className={asset.id === selectedAsset.id ? "is-selected" : ""} key={asset.id} onClick={() => setSelectedAssetId(asset.id)} aria-label={`Afficher ${video ? "la vidéo" : "la photo"} ${asset.title}`} aria-current={asset.id === selectedAsset.id ? "true" : undefined}>
+                      {video ? <span className="media-admin-video-thumb"><Film size={16} /> Vidéo</span> : <img src={assetUrl(asset)} alt="" loading="lazy" />}
+                    </button>;
+                  })}
+                </div>
+                <article className="panel media-admin-card media-admin-selected" key={selectedAsset.id}>
                   <div className="media-card-body">
-                    <input aria-label="Titre du média" defaultValue={asset.title} onBlur={(event) => { if (event.target.value !== asset.title) void updateAsset(asset, { title: event.target.value }); }} />
-                    <input aria-label="Texte alternatif" placeholder="Description pour les lecteurs d’écran" defaultValue={asset.alt_text} onBlur={(event) => { if (event.target.value !== asset.alt_text) void updateAsset(asset, { alt_text: event.target.value }); }} />
-                    <textarea aria-label="Description du média" rows={2} placeholder="Légende ou description publique" defaultValue={asset.description} onBlur={(event) => { if (event.target.value !== asset.description) void updateAsset(asset, { description: event.target.value }); }} />
-                    <select aria-label="Classement" value={asset.category} onChange={(event) => { void updateAsset(asset, { category: event.target.value as MediaCategory }); }}>{categories.map((category) => <option key={category.id} value={category.id}>{category.label}</option>)}</select>
-                    {(asset.category === "construction" || asset.category === "architecture") && <input aria-label="Groupe de la galerie" placeholder="Nom du groupe de galerie" defaultValue={asset.collection_title} onBlur={(event) => { if (event.target.value !== asset.collection_title) void updateAsset(asset, { collection_title: event.target.value }); }} />}
-                    <input aria-label="Ordre d’affichage" type="number" min="0" defaultValue={asset.sort_order} onBlur={(event) => { const value = Number(event.target.value); if (value !== asset.sort_order) void updateAsset(asset, { sort_order: value }); }} />
-                    <select aria-label="Service associé" value={asset.service_id ?? ""} onChange={(event) => { void updateAsset(asset, { service_id: event.target.value || null }); }}><option value="">Aucun service</option>{services.map((service) => <option key={service.id} value={service.id}>{service.title}</option>)}</select>
-                    <label className="site-content-checkbox"><input type="checkbox" checked={asset.is_published} onChange={(event) => { void updateAsset(asset, { is_published: event.target.checked }); }} /> Visible sur le site</label>
-                    <small>{formatBytes(asset.file_size)} · {serviceById.get(asset.service_id ?? "")?.title ?? "Bibliothèque"}</small>
-                    {asset.source_path && <small title={asset.source_path}>{asset.source_path}</small>}
-                    <button className="btn btn-ghost btn-media-delete" onClick={() => { void deleteAsset(asset); }}><Trash2 size={15} /> Supprimer fichier</button>
+                    <h3>{selectedAsset.title}</h3>
+                    <input aria-label="Titre du média" defaultValue={selectedAsset.title} onBlur={(event) => { if (event.target.value !== selectedAsset.title) void updateAsset(selectedAsset, { title: event.target.value }); }} />
+                    <input aria-label="Texte alternatif" placeholder="Description pour les lecteurs d’écran" defaultValue={selectedAsset.alt_text} onBlur={(event) => { if (event.target.value !== selectedAsset.alt_text) void updateAsset(selectedAsset, { alt_text: event.target.value }); }} />
+                    <textarea aria-label="Description du média" rows={2} placeholder="Légende ou description publique" defaultValue={selectedAsset.description} onBlur={(event) => { if (event.target.value !== selectedAsset.description) void updateAsset(selectedAsset, { description: event.target.value }); }} />
+                    <select aria-label="Classement" value={selectedAsset.category} onChange={(event) => { void updateAsset(selectedAsset, { category: event.target.value as MediaCategory }); }}>{categories.map((category) => <option key={category.id} value={category.id}>{category.label}</option>)}</select>
+                    {(selectedAsset.category === "construction" || selectedAsset.category === "architecture") && <input aria-label="Groupe de la galerie" placeholder="Nom du groupe de galerie" defaultValue={selectedAsset.collection_title} onBlur={(event) => { if (event.target.value !== selectedAsset.collection_title) void updateAsset(selectedAsset, { collection_title: event.target.value }); }} />}
+                    <input aria-label="Ordre d’affichage" type="number" min="0" defaultValue={selectedAsset.sort_order} onBlur={(event) => { const value = Number(event.target.value); if (value !== selectedAsset.sort_order) void updateAsset(selectedAsset, { sort_order: value }); }} />
+                    <select aria-label="Service associé" value={selectedAsset.service_id ?? ""} onChange={(event) => { void updateAsset(selectedAsset, { service_id: event.target.value || null }); }}><option value="">Aucun service</option>{services.map((service) => <option key={service.id} value={service.id}>{service.title}</option>)}</select>
+                    <label className="site-content-checkbox"><input type="checkbox" checked={selectedAsset.is_published} onChange={(event) => { void updateAsset(selectedAsset, { is_published: event.target.checked }); }} /> Visible sur le site</label>
+                    <small>{formatBytes(selectedAsset.file_size)} · {serviceById.get(selectedAsset.service_id ?? "")?.title ?? "Bibliothèque"}</small>
+                    {selectedAsset.source_path && <small title={selectedAsset.source_path}>{selectedAsset.source_path}</small>}
+                    <button className="btn btn-ghost btn-media-delete" onClick={() => { void deleteAsset(selectedAsset); }}><Trash2 size={15} /> Supprimer fichier</button>
                   </div>
-                </article>;
-              })}
-              {!visibleAssets.length && <div className="panel media-empty"><ImageIcon size={23} /><strong>Aucun média dans ce classement</strong><span>Importez des images et vidéos ou choisissez un autre filtre.</span></div>}
-            </div>
+                </article>
+              </div>
+            ) : <div className="panel media-empty"><ImageIcon size={23} /><strong>Aucun média dans ce classement</strong><span>Importez des images et vidéos ou choisissez un autre filtre.</span></div>}
           </section>
         </div>
       )}
