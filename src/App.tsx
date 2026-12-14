@@ -176,13 +176,83 @@ function MediaGallery({
   fallbackPoster?: string;
 }) {
   const [activeIndex, setActiveIndex] = useState(0);
+  const galleryRef = useRef<HTMLElement | null>(null);
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+  const pointerInsideRef = useRef(false);
+  const focusWithinRef = useRef(false);
   const active = items[activeIndex];
+
+  useEffect(() => {
+    if (items.length < 2) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      if (!pointerInsideRef.current && !focusWithinRef.current) return;
+      if (event.target instanceof HTMLElement && (
+        event.target.isContentEditable
+        || event.target.closest("input, textarea, select, video, [role='textbox']")
+      )) return;
+
+      event.preventDefault();
+      const direction = event.key === "ArrowRight" ? 1 : -1;
+      setActiveIndex((current) => (current + direction + items.length) % items.length);
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [items.length]);
+
+  const showItem = (direction: number) => {
+    setActiveIndex((current) => (current + direction + items.length) % items.length);
+  };
+
+  const handleSwipeStart = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (
+      items.length < 2
+      || event.pointerType === "mouse"
+      || event.target instanceof HTMLVideoElement
+      || (event.target instanceof Element && Boolean(event.target.closest("button")))
+    ) return;
+    swipeStartRef.current = { x: event.clientX, y: event.clientY };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const handleSwipeEnd = (event: React.PointerEvent<HTMLDivElement>) => {
+    const start = swipeStartRef.current;
+    swipeStartRef.current = null;
+    if (!start) return;
+
+    const deltaX = event.clientX - start.x;
+    const deltaY = event.clientY - start.y;
+    if (Math.abs(deltaX) < 45 || Math.abs(deltaX) < Math.abs(deltaY) * 1.2) return;
+
+    event.preventDefault();
+    showItem(deltaX < 0 ? 1 : -1);
+  };
 
   if (!active) return null;
 
   return (
-    <section className="media-gallery" aria-label={label}>
-      <div className="media-gallery-stage">
+    <section
+      ref={galleryRef}
+      className="media-gallery"
+      aria-label={label}
+      aria-roledescription="galerie"
+      tabIndex={0}
+      onPointerEnter={() => { pointerInsideRef.current = true; }}
+      onPointerLeave={() => { pointerInsideRef.current = false; }}
+      onFocusCapture={() => { focusWithinRef.current = true; }}
+      onBlurCapture={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) focusWithinRef.current = false;
+      }}
+    >
+      <div
+        className="media-gallery-stage"
+        onPointerDown={handleSwipeStart}
+        onPointerUp={handleSwipeEnd}
+        onPointerCancel={() => { swipeStartRef.current = null; }}
+      >
         {active.mimeType?.startsWith("video/") ? (
           <video
             key={active.id}
@@ -196,6 +266,24 @@ function MediaGallery({
           />
         ) : (
           <img src={active.src} alt={active.alt || label} />
+        )}
+        {items.length > 1 && (
+          <>
+            <button
+              type="button"
+              className="media-gallery-arrow media-gallery-arrow-prev"
+              aria-label="Média précédent"
+              title="Média précédent"
+              onClick={() => showItem(-1)}
+            ><Icon name="chevron" size={22} /></button>
+            <button
+              type="button"
+              className="media-gallery-arrow media-gallery-arrow-next"
+              aria-label="Média suivant"
+              title="Média suivant"
+              onClick={() => showItem(1)}
+            ><Icon name="chevron" size={22} /></button>
+          </>
         )}
       </div>
       {active.caption && <p className="media-gallery-caption">{active.caption}</p>}

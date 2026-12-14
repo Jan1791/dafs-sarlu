@@ -3094,6 +3094,7 @@ footer {
 .tracked-whatsapp > a { text-decoration: none; }
 .whatsapp-log-error { color: #9b2c2c; font-size: 12px; line-height: 1.45; }
 .media-gallery { display: grid; gap: 12px; min-width: 0; width: 100%; }
+.media-gallery:focus-visible { outline: 3px solid #c6a46a; outline-offset: 4px; }
 .media-gallery-stage {
   position: relative;
   width: 100%;
@@ -3103,6 +3104,8 @@ footer {
   border: 1px solid #e8e5de;
   border-radius: 12px;
   background: #14263d;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
 }
 .media-gallery-stage img,
 .media-gallery-stage video {
@@ -3112,6 +3115,29 @@ footer {
   object-fit: contain;
 }
 .media-gallery-stage video { background: #14263d; }
+.media-gallery-arrow {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  display: grid;
+  width: 44px;
+  height: 52px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid rgb(255 255 255 / 50%);
+  border-radius: 9px;
+  color: white;
+  background: rgb(20 38 61 / 78%);
+  box-shadow: 0 3px 12px rgb(0 0 0 / 22%);
+  cursor: pointer;
+  transform: translateY(-50%);
+  transition: background .16s ease, border-color .16s ease;
+}
+.media-gallery-arrow:hover,
+.media-gallery-arrow:focus-visible { border-color: white; background: rgb(20 38 61 / 96%); }
+.media-gallery-arrow-prev { left: 12px; }
+.media-gallery-arrow-prev svg { transform: rotate(180deg); }
+.media-gallery-arrow-next { right: 12px; }
 .media-gallery-caption { margin: 0; color: #4d5a6b; font-size: 12px; line-height: 1.55; }
 .media-gallery-thumbnails {
   display: flex;
@@ -3144,6 +3170,9 @@ footer {
 }
 @media (max-width: 520px) {
   .media-gallery-stage { height: clamp(220px, 68vw, 330px); }
+  .media-gallery-arrow { width: 38px; height: 44px; }
+  .media-gallery-arrow-prev { left: 8px; }
+  .media-gallery-arrow-next { right: 8px; }
   .media-gallery-thumbnails button { flex-basis: 78px; width: 78px; height: 60px; }
 }
 
