@@ -18,6 +18,9 @@ Dans le tableau de bord Supabase, ouvrir **SQL Editor** et exécuter les fichier
 10. `migrations/202611170006_homepage_title.sql` met à jour le titre de la page d’accueil.
 11. `migrations/202611170007_restore_company_name_home_title.sql` conserve « DAFS Sarlu » et ajoute « Agence immobilière » au titre.
 12. `migrations/202611180001_news_property_listings.sql` ajoute les quatre annonces du dossier `src/img/A-VENDRE/NEWS` et leurs galeries de photos/vidéos.
+13. `migrations/202612140001_whatsapp_inquiry_tracking.sql` enregistre dans les demandes admin les ouvertures WhatsApp du site, sans collecter les coordonnées du visiteur.
+14. `migrations/202612140002_construction_estimates.sql` crée le suivi admin des devis de construction avec références, statuts, budget et périmètre.
+15. `migrations/202612140003_whatsapp_server_only.sql` réserve la création des traces WhatsApp à la route serveur.
 
 ## Créer le premier compte administrateur
 
@@ -42,7 +45,7 @@ on conflict (user_id, role_id) do nothing;
 
 3. Configurer Resend comme SMTP de Supabase Auth (voir ci-dessous) et configurer les clés publique et secrète Cloudflare Turnstile dans l’hébergement de production.
 
-Le client public lit uniquement les propriétés publiées. La création, la modification, la publication et le téléversement des images demandent une session disposant d’un rôle actif. Le formulaire de contact passe par une route serveur, vérifie Turnstile en production et enregistre les demandes via des droits limités et une politique RLS d’insertion.
+Le client public lit uniquement les propriétés publiées. La création, la modification, la publication et le téléversement des images demandent une session disposant d’un rôle actif. Le formulaire de contact vérifie Turnstile et écrit selon une politique RLS limitée. Le suivi des clics WhatsApp passe par une route serveur utilisant `SUPABASE_SERVICE_ROLE_KEY`; cette clé doit rester secrète et être configurée sur l’hébergement du site public et de l’admin.
 
 ## Services et bibliothèque de médias
 

@@ -6,6 +6,7 @@ L’application est préparée pour Vercel avec Next.js. Configurer ces variable
 - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
 - `NEXT_PUBLIC_PUBLIC_SITE_URL`
 - `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (la clé publique du widget Cloudflare utilisé par Supabase Auth)
+- `SUPABASE_SERVICE_ROLE_KEY` (secret serveur, nécessaire pour inviter et supprimer des comptes depuis l’admin; ne jamais le préfixer par `NEXT_PUBLIC_`)
 
 Le schéma Supabase doit être appliqué avant la première connexion. Créer ensuite le premier compte Auth et lui attribuer le rôle administrateur selon `DAFS-Services/supabase/SETUP.md`.
 
@@ -15,4 +16,4 @@ Si la protection CAPTCHA est activée dans Supabase Auth, le formulaire de conne
 
 Le dépôt GitHub contient les deux applications. Dans Vercel, importer ce dépôt et définir **Root Directory** sur admin. Le guide commun se trouve dans ../DEPLOYMENT.md.
 
-L’admin gère les annonces (dont leur suppression et le remplacement de la photo principale), les plans, les demandes, les pages « Déménagement & aménagement » et « Cleaner », et une bibliothèque de médias avec import par dossier, classement, association à un service et publication contrôlée. Après la migration 202611170001, les textes d’accueil, À propos, FAQ, informations légales et coordonnées se modifient aussi dans Paramètres. Les barèmes/simulateur, gestion des utilisateurs, rapports et réservations détaillées nécessitent encore leurs règles métier.
+L’admin gère les annonces, les plans, les demandes, les devis, les comptes (invitation et suppression par un super administrateur), les pages « Déménagement & aménagement » et « Cleaner », et une bibliothèque de médias avec import par dossier, classement, association à un service et publication contrôlée. Les textes d’accueil, À propos, FAQ, informations légales et coordonnées se modifient aussi dans Paramètres.

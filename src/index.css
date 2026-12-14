@@ -2954,6 +2954,69 @@ footer {
   .public-service-media { grid-template-columns: 1fr; }
 }
 
+.tracked-whatsapp {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: 100%;
+}
+.tracked-whatsapp > a { text-decoration: none; }
+.whatsapp-log-error { color: #9b2c2c; font-size: 12px; line-height: 1.45; }
+.media-gallery { display: grid; gap: 12px; min-width: 0; width: 100%; }
+.media-gallery-stage {
+  position: relative;
+  width: 100%;
+  height: clamp(260px, 42vw, 600px);
+  max-height: min(70vh, 600px);
+  overflow: hidden;
+  border: 1px solid #e8e5de;
+  border-radius: 12px;
+  background: #14263d;
+}
+.media-gallery-stage img,
+.media-gallery-stage video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.media-gallery-stage video { background: #14263d; }
+.media-gallery-caption { margin: 0; color: #4d5a6b; font-size: 12px; line-height: 1.55; }
+.media-gallery-thumbnails {
+  display: flex;
+  gap: 9px;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 2px 2px 8px;
+  overscroll-behavior-inline: contain;
+}
+.media-gallery-thumbnails button {
+  position: relative;
+  flex: 0 0 92px;
+  width: 92px;
+  height: 68px;
+  overflow: hidden;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 7px;
+  background: #14263d;
+}
+.media-gallery-thumbnails button.is-selected { border-color: #c6a46a; }
+.media-gallery-thumbnails img { width: 100%; height: 100%; object-fit: cover; }
+.media-gallery-video-thumb { display: grid; width: 100%; height: 100%; place-items: center; color: white; font-size: 11px; }
+.media-gallery-play { position: absolute; inset: 0; display: grid; place-items: center; color: white; font-size: 17px; text-shadow: 0 1px 5px #000; background: rgb(0 0 0 / 16%); pointer-events: none; }
+.public-service-media > .media-gallery { grid-column: 1 / -1; }
+.property-detail > .detail-gallery-empty { min-height: 280px; border-radius: 12px; }
+
+@media (max-width: 800px) {
+  .media-gallery-stage { height: clamp(240px, 62vw, 420px); max-height: 62vh; }
+}
+@media (max-width: 520px) {
+  .media-gallery-stage { height: clamp(220px, 68vw, 330px); }
+  .media-gallery-thumbnails button { flex-basis: 78px; width: 78px; height: 60px; }
+}
+
 /* DAFS public refresh: shared editorial layout, service-first discovery and responsive cards. */
 .site-header {
   position: sticky;

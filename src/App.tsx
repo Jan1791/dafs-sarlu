@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Turnstile, type TurnstileInstance } from "@marsidev/react-turnstile";
 import { supabase } from "./lib/supabase";
@@ -86,6 +86,138 @@ function createDirectionsHref(address: string) {
   url.searchParams.set("destination", `${cleanAddress}, Kinshasa, République démocratique du Congo`);
   url.searchParams.set("dir_action", "navigate");
   return url.toString();
+}
+
+type WhatsAppSubjectType = "property" | "plan" | "service" | "general";
+
+function TrackedWhatsAppLink({
+  settings,
+  message,
+  subjectType = "general",
+  subjectTitle,
+  className,
+  children,
+}: {
+  settings: Pick<SiteSettings, "whatsapp" | "phone">;
+  message?: string;
+  subjectType?: WhatsAppSubjectType;
+  subjectTitle: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const href = createWhatsAppHref(settings, message);
+
+  if (!href) return null;
+
+  const openWhatsApp = async (event: MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    if (pending) return;
+    setPending(true);
+    setError("");
+    const destination = window.open("about:blank", "_blank");
+    if (destination) destination.opener = null;
+
+    try {
+      const response = await fetch("/api/whatsapp-click", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ subjectType, subjectTitle, message }),
+      });
+      const result = (await response.json()) as { error?: string };
+      if (!response.ok) throw new Error(result.error || "La demande n’a pas pu être enregistrée.");
+      if (destination) destination.location.replace(href);
+      else window.location.assign(href);
+    } catch (cause) {
+      destination?.close();
+      setError(cause instanceof Error ? cause.message : "La demande n’a pas pu être enregistrée.");
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <span className="tracked-whatsapp">
+      <a
+        className={className}
+        href={href}
+        onClick={openWhatsApp}
+        aria-disabled={pending}
+        aria-busy={pending}
+      >
+        {pending ? "Enregistrement…" : children}
+      </a>
+      {error && <span className="whatsapp-log-error" role="alert">{error}</span>}
+    </span>
+  );
+}
+
+type GalleryMedia = {
+  id: string;
+  src: string;
+  alt: string;
+  caption?: string;
+  mimeType?: string;
+  poster?: string;
+};
+
+function MediaGallery({
+  items,
+  label,
+  fallbackPoster,
+}: {
+  items: GalleryMedia[];
+  label: string;
+  fallbackPoster?: string;
+}) {
+  const [activeIndex, setActiveIndex] = useState(0);
+  const active = items[activeIndex];
+
+  if (!active) return null;
+
+  return (
+    <section className="media-gallery" aria-label={label}>
+      <div className="media-gallery-stage">
+        {active.mimeType?.startsWith("video/") ? (
+          <video
+            key={active.id}
+            controls
+            muted={false}
+            playsInline
+            preload="metadata"
+            src={active.src}
+            poster={active.poster || fallbackPoster}
+            aria-label={active.alt || label}
+          />
+        ) : (
+          <img src={active.src} alt={active.alt || label} />
+        )}
+      </div>
+      {active.caption && <p className="media-gallery-caption">{active.caption}</p>}
+      {items.length > 1 && (
+        <div className="media-gallery-thumbnails" aria-label="Choisir un média">
+          {items.map((item, index) => {
+            const isVideo = item.mimeType?.startsWith("video/");
+            const poster = isVideo ? item.poster || fallbackPoster : item.src;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={index === activeIndex ? "is-selected" : ""}
+                onClick={() => setActiveIndex(index)}
+                aria-label={`${isVideo ? "Vidéo" : "Photo"} ${index + 1}${item.alt ? ` : ${item.alt}` : ""}`}
+                aria-current={index === activeIndex ? "true" : undefined}
+              >
+                {poster ? <img src={poster} alt="" loading="lazy" /> : <span className="media-gallery-video-thumb">Vidéo</span>}
+                {isVideo && <span className="media-gallery-play" aria-hidden="true">▶</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
 }
 
 function hideRemovedContact(value: string) {
@@ -595,7 +727,7 @@ function Logo({ light = false, onClick }: { light?: boolean; onClick?: () => voi
   );
 }
 
-function Header({ page, go, whatsappHref }: { page: Page; go: (p: Page) => void; whatsappHref: string }) {
+function Header({ page, go, settings }: { page: Page; go: (p: Page) => void; settings: SiteSettings }) {
   const [open, setOpen] = useState(false);
   return (
     <header className="site-header">
@@ -613,9 +745,15 @@ function Header({ page, go, whatsappHref }: { page: Page; go: (p: Page) => void;
             </button>
           ))}
         </nav>
-        <a className="contact-header" href={whatsappHref || "#contact"} target={whatsappHref ? "_blank" : undefined} rel={whatsappHref ? "noreferrer" : undefined} onClick={!whatsappHref ? (event) => { event.preventDefault(); go("contact"); } : undefined}>
-          <Icon name="chat" size={17} /> Nous contacter
-        </a>
+        {createWhatsAppHref(settings) ? (
+          <TrackedWhatsAppLink settings={settings} subjectTitle="Demande de contact générale" className="contact-header">
+            <Icon name="chat" size={17} /> Nous contacter
+          </TrackedWhatsAppLink>
+        ) : (
+          <a className="contact-header" href="#contact" onClick={(event) => { event.preventDefault(); go("contact"); }}>
+            <Icon name="chat" size={17} /> Nous contacter
+          </a>
+        )}
         <button className="mobile-menu" onClick={() => setOpen(!open)} aria-label={open ? "Fermer le menu" : "Ouvrir le menu"} aria-expanded={open}>
           <Icon name={open ? "close" : "menu"} />
         </button>
@@ -707,7 +845,7 @@ function PlanCard({ item, onSelect }: { item: ArchitecturalPlan; onSelect: (item
 }
 
 function PropertyDetailPage({ property, go, settings }: { property: PropertyListing; go: (page: Page) => void; settings: SiteSettings }) {
-  const enquiryLink = createWhatsAppHref(settings, `Bonjour DAFS Sarlu, je souhaite obtenir des informations sur le bien ${property.reference} — ${property.name}.`);
+  const enquiryMessage = `Bonjour DAFS Sarlu, je souhaite obtenir des informations sur le bien ${property.reference} — ${property.name}.`;
   const facts = [
     property.bedrooms !== null && property.bedrooms !== undefined ? [property.bedrooms, "Chambres"] : null,
     property.bathrooms !== null && property.bathrooms !== undefined ? [property.bathrooms, "Salles d’eau"] : null,
@@ -718,26 +856,37 @@ function PropertyDetailPage({ property, go, settings }: { property: PropertyList
     <main className="property-detail container">
       <div className="detail-breadcrumb"><button onClick={() => go("home")}>Accueil</button><Icon name="chevron" size={15} /><span>{property.type}</span></div>
       <div className="detail-heading"><div><span className="eyebrow">{property.reference} · {property.type}</span><h1>{property.name}</h1><p><Icon name="map" size={16} /> {property.city || property.address || "Localisation à confirmer"}</p>{property.address && <p className="detail-address">Adresse ou repère : {property.address}</p>}</div><strong>{property.price}</strong></div>
-      <div className="detail-gallery">
-        {property.images.length ? property.images.map((image, index) => <figure key={image.src} className={index === 0 ? "detail-gallery-main" : ""}>{image.mimeType?.startsWith("video/") ? <video controls preload="metadata" poster={property.image} src={image.src} aria-label={image.alt || property.name} /> : <img src={image.src} alt={image.alt || property.name} />}{image.caption && <figcaption>{image.caption}</figcaption>}</figure>) : <div className="detail-gallery-empty"><Icon name="building" size={36} /><span>Aucun visuel fourni pour ce bien</span></div>}
-      </div>
+      {property.images.length ? (
+        <MediaGallery
+          key={property.id}
+          label={`Galerie : ${property.name}`}
+          fallbackPoster={property.image}
+          items={property.images.map((image, index) => ({
+            id: `${property.id}-${index}`,
+            src: image.src,
+            alt: image.alt || property.name,
+            caption: image.caption,
+            mimeType: image.mimeType,
+          }))}
+        />
+      ) : <div className="detail-gallery-empty"><Icon name="building" size={36} /><span>Aucun visuel fourni pour ce bien</span></div>}
       {facts.length > 0 && <div className="detail-facts">{facts.map(([value, label]) => <div key={label}><strong>{value}</strong><span>{label}</span></div>)}</div>}
       <div className="detail-content">
         <section><h2>À propos de ce bien</h2><p>{property.description || "La description détaillée de ce bien sera renseignée par DAFS Sarlu."}</p></section>
-        <aside><span className="eyebrow">Vous êtes intéressé ?</span><h2>{property.price}</h2><p>Contactez l’équipe pour obtenir plus d’informations ou organiser une visite.</p>{enquiryLink ? <a className="btn navy" href={enquiryLink} target="_blank" rel="noreferrer">Demander sur WhatsApp <Icon name="arrow" /></a> : <button className="btn navy" onClick={() => go("contact")}>Demander des informations <Icon name="arrow" /></button>}</aside>
+        <aside><span className="eyebrow">Vous êtes intéressé ?</span><h2>{property.price}</h2><p>Contactez l’équipe pour obtenir plus d’informations ou organiser une visite.</p>{createWhatsAppHref(settings, enquiryMessage) ? <TrackedWhatsAppLink settings={settings} message={enquiryMessage} subjectType="property" subjectTitle={`${property.reference} · ${property.name}`} className="btn navy">Demander sur WhatsApp <Icon name="arrow" /></TrackedWhatsAppLink> : <button className="btn navy" onClick={() => go("contact")}>Demander des informations <Icon name="arrow" /></button>}</aside>
       </div>
     </main>
   );
 }
 
 function PlanDetailPage({ plan, go, settings }: { plan: ArchitecturalPlan; go: (page: Page) => void; settings: SiteSettings }) {
-  const enquiryLink = createWhatsAppHref(settings, `Bonjour DAFS Sarlu, je souhaite demander des informations sur le plan ${plan.reference} — ${plan.name}.`);
+  const enquiryMessage = `Bonjour DAFS Sarlu, je souhaite demander des informations sur le plan ${plan.reference} — ${plan.name}.`;
   return (
     <main className="plan-detail container">
       <div className="detail-breadcrumb"><button onClick={() => go("plans")}>Plans architecturaux</button><Icon name="chevron" size={15} /><span>{plan.reference}</span></div>
       <div className="plan-detail-grid">
         <div className="plan-detail-preview">{plan.image ? <img src={plan.image} alt={plan.name} /> : <div className="detail-gallery-empty"><Icon name="layers" size={36} /><span>Aucun aperçu fourni pour ce plan</span></div>}</div>
-        <section><span className="eyebrow">{plan.id} · {plan.category || "Plan architectural"}</span><h1>{plan.name}</h1><p className="plan-detail-meta">{plan.meta || "Caractéristiques à renseigner"}</p><p>{plan.description || "Contactez DAFS Sarlu pour obtenir des informations sur ce modèle."}</p>{enquiryLink ? <a className="btn navy" href={enquiryLink} target="_blank" rel="noreferrer">Demander sur WhatsApp <Icon name="arrow" /></a> : <button className="btn navy" onClick={() => go("contact")}>Demander le plan complet <Icon name="arrow" /></button>}<small>Les fichiers originaux ne sont pas accessibles publiquement.</small></section>
+        <section><span className="eyebrow">{plan.id} · {plan.category || "Plan architectural"}</span><h1>{plan.name}</h1><p className="plan-detail-meta">{plan.meta || "Caractéristiques à renseigner"}</p><p>{plan.description || "Contactez DAFS Sarlu pour obtenir des informations sur ce modèle."}</p>{createWhatsAppHref(settings, enquiryMessage) ? <TrackedWhatsAppLink settings={settings} message={enquiryMessage} subjectType="plan" subjectTitle={`${plan.reference} · ${plan.name}`} className="btn navy">Demander sur WhatsApp <Icon name="arrow" /></TrackedWhatsAppLink> : <button className="btn navy" onClick={() => go("contact")}>Demander le plan complet <Icon name="arrow" /></button>}<small>Les fichiers originaux ne sont pas accessibles publiquement.</small></section>
       </div>
     </main>
   );
@@ -811,7 +960,7 @@ function PublicServicePage({ service, go, settings }: { service: PublicService; 
           )}
           <p>Ces repères servent à mieux comprendre votre besoin. Le périmètre, les disponibilités, les moyens mobilisés et le prix sont à confirmer avec DAFS Sarlu avant toute intervention.</p>
         </section>
-        <a className="btn navy" href={createWhatsAppHref(settings, whatsAppRequest)} target="_blank" rel="noreferrer">Demander ce service sur WhatsApp <Icon name="arrow" /></a>
+        <TrackedWhatsAppLink settings={settings} message={whatsAppRequest} subjectType="service" subjectTitle={service.title} className="btn navy">Demander ce service sur WhatsApp <Icon name="arrow" /></TrackedWhatsAppLink>
       </div>
       {service.media.length > 0 ? (
         <section className="public-service-media" aria-label={`Médias : ${service.title}`}>
@@ -820,19 +969,19 @@ function PublicServicePage({ service, go, settings }: { service: PublicService; 
             <h2>Photos et vidéos</h2>
             <p>Découvrez en images le service {service.title}.</p>
           </header>
-          {service.media.map((asset) =>
-            asset.mimeType.startsWith("video/") ? (
-              <figure key={asset.id}>
-                <video controls preload="none" src={asset.url} poster={asset.poster} aria-label={asset.title} />
-                <figcaption>{asset.description || asset.title}</figcaption>
-              </figure>
-            ) : (
-              <figure key={asset.id}>
-                <img src={asset.url} alt={asset.alt || asset.title} loading="lazy" />
-                <figcaption>{asset.description || asset.title}</figcaption>
-              </figure>
-            ),
-          )}
+          <MediaGallery
+            key={service.id}
+            label={`Galerie : ${service.title}`}
+            fallbackPoster={service.media.find((asset) => asset.mimeType.startsWith("image/"))?.url}
+            items={service.media.map((asset) => ({
+              id: asset.id,
+              src: asset.url,
+              alt: asset.alt || asset.title,
+              caption: asset.description || asset.title,
+              mimeType: asset.mimeType,
+              poster: asset.poster,
+            }))}
+          />
         </section>
       ) : (
         <figure className="public-service-artwork">
@@ -1668,7 +1817,7 @@ function ContactPage({ settings }: { settings: SiteSettings }) {
           <div className="contact-info-list">
             {settings.email && <a className="contact-info-item" href={`mailto:${settings.email}`}><span className="contact-info-icon"><Icon name="mail" size={19} /></span><span><small>E-mail</small><strong>{settings.email}</strong></span></a>}
             {settings.phone && hideRemovedContact(settings.phone) && <a className="contact-info-item" href={`tel:${settings.phone.replace(/[^+\d]/g, "")}`}><span className="contact-info-icon"><Icon name="phone" size={19} /></span><span><small>Téléphone</small><strong>{settings.phone}</strong></span></a>}
-            {createWhatsAppHref(settings) && <a className="contact-info-item" href={createWhatsAppHref(settings)} target="_blank" rel="noreferrer"><span className="contact-info-icon"><Icon name="whatsapp" size={19} /></span><span><small>Message direct</small><strong>Nous écrire sur WhatsApp</strong></span></a>}
+            {createWhatsAppHref(settings) && <TrackedWhatsAppLink settings={settings} subjectTitle="Demande de contact générale" className="contact-info-item"><span className="contact-info-icon"><Icon name="whatsapp" size={19} /></span><span><small>Message direct</small><strong>Nous écrire sur WhatsApp</strong></span></TrackedWhatsAppLink>}
           </div>
           <div className="contact-location-card">
             <span className="contact-info-icon"><Icon name="map" size={19} /></span>
@@ -1810,9 +1959,15 @@ function Cta({ go, settings }: { go: (p: Page) => void; settings: SiteSettings }
           <h2>Parlons-en, simplement.</h2>
           <p>Présentez votre besoin en immobilier, en architecture, en déménagement, en aménagement ou en nettoyage.</p>
         </div>
-        <a className="btn navy" href={createWhatsAppHref(settings) || "#contact"} target={createWhatsAppHref(settings) ? "_blank" : undefined} rel={createWhatsAppHref(settings) ? "noreferrer" : undefined} onClick={!createWhatsAppHref(settings) ? (event) => { event.preventDefault(); go("contact"); } : undefined}>
-          <Icon name="chat" /> Nous contacter
-        </a>
+        {createWhatsAppHref(settings) ? (
+          <TrackedWhatsAppLink settings={settings} subjectTitle="Demande de contact générale" className="btn navy">
+            <Icon name="chat" /> Nous contacter
+          </TrackedWhatsAppLink>
+        ) : (
+          <a className="btn navy" href="#contact" onClick={(event) => { event.preventDefault(); go("contact"); }}>
+            <Icon name="chat" /> Nous contacter
+          </a>
+        )}
       </div>
     </section>
   );
@@ -1844,7 +1999,7 @@ function Footer({ go, settings }: { go: (p: Page) => void; settings: SiteSetting
           <h4>Nous contacter</h4>
           {settings.email && <a href={`mailto:${settings.email}`}>{settings.email}</a>}
           {settings.phone && hideRemovedContact(settings.phone) && <a href={`tel:${settings.phone.replace(/[^+\d]/g, "")}`}>{settings.phone}</a>}
-          {createWhatsAppHref(settings) && <a href={createWhatsAppHref(settings)} target="_blank" rel="noreferrer">Nous écrire sur WhatsApp</a>}
+          {createWhatsAppHref(settings) && <TrackedWhatsAppLink settings={settings} subjectTitle="Demande de contact générale">Nous écrire sur WhatsApp</TrackedWhatsAppLink>}
           {settings.address && <p>{settings.address}</p>}
         </div>
       </div>
@@ -1938,9 +2093,10 @@ export default function App({
         const rooms = [row.bedrooms && `${row.bedrooms} chambres`, row.bathrooms && `${row.bathrooms} salles d’eau`].filter(Boolean);
         const meta = [...areas, ...rooms].join(" · ") || "Détails disponibles sur demande";
         const location = [row.city, row.municipality, row.neighborhood].filter(Boolean).join(", ");
-        const amount = row.price_amount && row.currency
+        const hasAmount = row.price_amount !== null && row.price_amount !== undefined && Boolean(row.currency);
+        const amount = hasAmount
           ? new Intl.NumberFormat("fr-FR", { style: "currency", currency: row.currency }).format(row.price_amount)
-          : "Prix sur demande";
+          : "";
         const period = row.pricing_period === "night" ? " / nuit" : row.pricing_period === "month" ? " / mois" : "";
         return {
           id: row.id,
@@ -1949,9 +2105,11 @@ export default function App({
           city: location,
           type,
           meta,
-        price: `${amount}${period}${row.is_negotiable ? " · à discuter" : ""}`,
+          price: hasAmount
+            ? `${amount}${period}${row.is_negotiable ? " · à discuter" : ""}`
+            : row.is_negotiable ? "Prix à discuter" : "Prix sur demande",
           priceAmount: row.price_amount,
-        isNegotiable: row.is_negotiable,
+          isNegotiable: row.is_negotiable,
           currency: row.currency,
           pricingPeriod: row.pricing_period,
           image,
@@ -2138,7 +2296,7 @@ export default function App({
   };
   return (
     <div className="app">
-      <Header page={page} go={go} whatsappHref={createWhatsAppHref(initialSettings)} />
+      <Header page={page} go={go} settings={initialSettings} />
       {content[page]}
       <Footer go={go} settings={initialSettings} />
       {page !== "contact" && <button className="float-contact" onClick={() => go("contact")} aria-label="Contacter DAFS Sarlu"><Icon name="chat" /></button>}

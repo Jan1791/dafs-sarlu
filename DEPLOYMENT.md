@@ -4,7 +4,7 @@ Le dépôt contient deux applications Next.js indépendantes, prévues pour deux
 
 ## 1. Activer Supabase
 
-Dans le SQL Editor du projet Supabase, exécuter dans l’ordre les quatre fichiers sous `supabase/migrations/`. Le mot de passe PostgreSQL n’est pas nécessaire pour cette méthode.
+Dans le SQL Editor du projet Supabase, exécuter les fichiers sous `supabase/migrations/` dans l’ordre indiqué dans `supabase/SETUP.md`. Le mot de passe PostgreSQL n’est pas nécessaire pour cette méthode.
 
 Ensuite, suivre la section « Créer le premier compte administrateur » de `supabase/SETUP.md`.
 
@@ -27,6 +27,7 @@ Déploiement public — Root Directory `.` :
 
 - `NEXT_PUBLIC_SUPABASE_URL`
 - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY` (secret serveur pour enregistrer les ouvertures WhatsApp; ne jamais l’exposer avec `NEXT_PUBLIC_`)
 - `NEXT_PUBLIC_SITE_URL` (domaine public définitif)
 - `NEXT_PUBLIC_TURNSTILE_SITE_KEY`
 - `TURNSTILE_SECRET_KEY`
@@ -47,8 +48,8 @@ Vercel détecte les applications Next.js et utilise les scripts `build` présent
 - Vérifier l’envoi des e-mails de connexion/récupération et configurer un SMTP dédié avant d’ouvrir l’accès aux administrateurs.
 - Vérifier que le site répond en HTTPS et que la politique RLS est active sur chaque table.
 
-## Périmètre actuellement opérationnel
+## Périmètre livré
 
-L’admin gère les annonces (édition, photo principale et suppression complète), les plans, les demandes entrantes, les pages de services et la bibliothèque d’images/vidéos. Les informations éditoriales de base (accueil, présentation, FAQ, mentions légales, coordonnées) se règlent dans Paramètres. Les barèmes/simulateur, gestion des comptes depuis l’interface, rapports et réservations détaillées restent à construire à partir des règles métier validées par DAFS Sarlu.
+L’admin gère les annonces, les plans, les demandes (y compris les clics WhatsApp enregistrés), les devis de construction, les comptes (invitation et suppression par un super administrateur), les pages de services, les médias, les rapports et les paramètres du site. Les invitations par e-mail nécessitent un SMTP configuré dans Supabase Auth.
 
 Les aperçus publics de plans sont pris dans le bucket public ; les fichiers originaux restent privés.

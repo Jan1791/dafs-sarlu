@@ -15,39 +15,32 @@ import {
   CalendarDays,
   Check,
   CheckCircle2,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CircleDollarSign,
-  Clock3,
   Download,
+  Eye,
+  EyeOff,
   FileChartColumn,
   FileText,
   Filter,
   FolderKanban,
-  Gauge,
   Globe2,
   Home,
-  KeyRound,
   Layers3,
   LayoutDashboard,
-  LockKeyhole,
   LogOut,
-  Mail,
   MapPin,
   Menu,
   MessageSquareText,
-  MoreHorizontal,
   Pencil,
   Plus,
+  Printer,
   Search,
   Settings,
   ShieldCheck,
-  SlidersHorizontal,
   Sparkles,
-  TrendingUp,
   Trash2,
-  UserRound,
   Users,
   X,
 } from "lucide-react";
@@ -187,7 +180,52 @@ type InquiryRecord = {
   type: string;
   date: string;
   status: "new" | "in_progress" | "waiting" | "resolved" | "archived";
+  source: "public_site" | "whatsapp_cta" | string;
 };
+
+type EstimateStatus = "draft" | "in_progress" | "sent" | "accepted" | "rejected" | "archived";
+type EstimateRecord = {
+  id: string;
+  reference: string;
+  clientName: string;
+  email: string;
+  phone: string;
+  projectType: string;
+  location: string;
+  area: number | null;
+  finishLevel: string;
+  amount: number | null;
+  currency: string;
+  status: EstimateStatus;
+  notes: string;
+  createdAt: string;
+};
+type EstimateDraft = {
+  clientName: string;
+  email: string;
+  phone: string;
+  projectType: string;
+  location: string;
+  area: string;
+  finishLevel: string;
+  amount: string;
+  currency: string;
+  status: EstimateStatus;
+  notes: string;
+};
+type ManagedUser = {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  active: boolean;
+  roles: string[];
+  roleNames: string[];
+  confirmedAt: string | null;
+  lastSignInAt: string | null;
+  createdAt: string;
+};
+type UserDraft = { email: string; firstName: string; lastName: string; role: string };
 
 type CompanySettings = {
   company_name: string;
@@ -240,6 +278,52 @@ function Button({
   );
 }
 
+function exportCsv(filename: string, rows: string[][]) {
+  const csv = rows.map((row) => row.map((cell) => {
+    const safeCell = /^[=+\-@]/.test(cell) ? `'${cell}` : cell;
+    return `"${safeCell.replace(/"/g, '""')}"`;
+  }).join(";")).join("\n");
+  const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function printTable(title: string, headers: string[], rows: string[][]) {
+  const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;",
+  })[character] ?? character);
+  const printWindow = window.open("", "_blank");
+  if (!printWindow) return;
+  printWindow.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>
+    body{font:12px Arial,sans-serif;color:#18283c;padding:28px}h1{font-size:20px;margin:0 0 6px}p{color:#647184;margin:0 0 20px}table{width:100%;border-collapse:collapse}th,td{padding:8px;border:1px solid #d7dce2;text-align:left;vertical-align:top}th{background:#eef1f4}td{white-space:pre-wrap;overflow-wrap:anywhere}@media print{body{padding:0}}
+  </style></head><body><h1>${escapeHtml(title)}</h1><p>Exporté le ${escapeHtml(new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeStyle: "short" }).format(new Date()))}</p><table><thead><tr>${headers.map((header) => `<th>${escapeHtml(header)}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table><script>window.addEventListener('load',()=>setTimeout(()=>window.print(),200));<\/script></body></html>`);
+  printWindow.document.close();
+}
+
+function printEstimate(estimate: EstimateRecord) {
+  const amount = estimate.amount === null
+    ? "À préciser"
+    : new Intl.NumberFormat("fr-FR", { style: "currency", currency: estimate.currency }).format(estimate.amount);
+  const date = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long" }).format(new Date(estimate.createdAt));
+  printTable(`Fiche de devis DAFS Sarlu — ${estimate.reference}`, ["Élément", "Détail"], [
+    ["Référence", estimate.reference],
+    ["Date de création", date],
+    ["Client", estimate.clientName],
+    ["E-mail", estimate.email || "À compléter"],
+    ["Téléphone", estimate.phone || "À compléter"],
+    ["Type de projet", estimate.projectType],
+    ["Localisation", estimate.location || "À préciser"],
+    ["Surface bâtie", estimate.area === null ? "À préciser" : `${estimate.area} m²`],
+    ["Niveau de finition", estimate.finishLevel || "À préciser"],
+    ["Budget estimé", amount],
+    ["Notes et périmètre", estimate.notes || "Aucune note"],
+    ["Validité", "Document indicatif. Le périmètre, les matériaux, les délais et le montant final restent à confirmer avec DAFS Sarlu."],
+  ]);
+}
+
 function Badge({ children, tone = "neutral" }: { children: ReactNode; tone?: string }) {
   return (
     <span className={`badge badge-${tone}`}>
@@ -272,7 +356,6 @@ function StatCard({
         <div className={`stat-icon stat-icon-${tone}`}>
           <IconComponent size={20} />
         </div>
-        <Button variant="icon" icon={MoreHorizontal} />
       </div>
       <p className="stat-label">{title}</p>
       <div className="stat-value-row">
@@ -295,13 +378,20 @@ function Sidebar({
   open,
   close,
   signOut,
+  accountName,
+  accountEmail,
+  roleLabel,
 }: {
   page: Page;
   setPage: (p: Page) => void;
   open: boolean;
   close: () => void;
   signOut: () => void;
+  accountName: string;
+  accountEmail: string;
+  roleLabel: string;
 }) {
+  const initials = accountName.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "AD";
   return (
     <>
       {open && <div className="sidebar-backdrop" onClick={close} />}
@@ -350,16 +440,16 @@ function Sidebar({
             <Sparkles size={18} />
           </div>
           <strong>Besoin d’aide ?</strong>
-          <span>Consultez le centre d’assistance.</span>
-          <button disabled>
-            Ouvrir le support <ArrowRight size={13} />
+          <span>Contactez l’équipe DAFS ou renseignez son e-mail.</span>
+          <button onClick={() => { setPage("settings"); close(); }}>
+            Ouvrir les paramètres <ArrowRight size={13} />
           </button>
         </div>
         <div className="user-block">
-          <div className="avatar">AD</div>
+          <div className="avatar">{initials}</div>
           <div>
-            <strong>Administrateur</strong>
-            <span>Compte à configurer</span>
+            <strong title={accountEmail}>{accountName}</strong>
+            <span>{roleLabel}</span>
           </div>
           <button className="sign-out-button" onClick={signOut} aria-label="Se déconnecter" title="Se déconnecter">
             <LogOut size={17} />
@@ -374,11 +464,31 @@ function Topbar({
   page,
   openMenu,
   openNotifications,
+  searchRecords,
+  onNavigate,
 }: {
   page: Page;
   openMenu: () => void;
   openNotifications: () => void;
+  searchRecords: { title: string; detail: string; page: Page }[];
+  onNavigate: (page: Page) => void;
 }) {
+  const [query, setQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement | null>(null);
+  const matches = query.trim()
+    ? searchRecords.filter((record) => `${record.title} ${record.detail}`.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 7)
+    : [];
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        searchRef.current?.focus();
+      }
+      if (event.key === "Escape") setQuery("");
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
   return (
     <header className="topbar">
       <div className="topbar-title">
@@ -391,11 +501,14 @@ function Topbar({
         </div>
       </div>
       <div className="topbar-actions">
-        <label className="global-search">
-          <Search size={17} />
-          <input placeholder="Rechercher partout…" />
-          <kbd>⌘ K</kbd>
-        </label>
+        <div className="global-search-wrap">
+          <label className="global-search">
+            <Search size={17} />
+            <input ref={searchRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Rechercher partout…" aria-label="Rechercher dans l’administration" />
+            <kbd>⌘ K</kbd>
+          </label>
+          {query && <div className="global-search-results">{matches.length ? matches.map((record, index) => <button key={`${record.page}-${record.title}-${index}`} onClick={() => { onNavigate(record.page); setQuery(""); }}><strong>{record.title}</strong><span>{record.detail}</span></button>) : <p>Aucun résultat.</p>}</div>}
+        </div>
         <Button
           variant="secondary"
           icon={Globe2}
@@ -417,25 +530,18 @@ function Topbar({
   );
 }
 
-function MiniBars() {
-  const values = [32, 45, 38, 58, 48, 70, 62, 86, 68, 78, 92, 81, 95, 88];
-  return (
-    <div className="mini-bars">
-      {values.map((v, i) => (
-        <span key={i} className={i > 9 ? "highlight-bar" : ""} style={{ height: `${v}%` }} />
-      ))}
-    </div>
-  );
-}
-
 function Dashboard({
   properties,
   inquiryCount,
+  estimateCount,
+  recentInquiries,
   onAdd,
   navigate,
 }: {
   properties: PropertyRecord[];
   inquiryCount: number;
+  estimateCount: number;
+  recentInquiries: InquiryRecord[];
   onAdd: () => void;
   navigate: (page: Page) => void;
 }) {
@@ -445,7 +551,7 @@ function Dashboard({
         <div>
           <p className="eyebrow">ESPACE D’ADMINISTRATION</p>
           <h1>Tableau de bord</h1>
-          <span>Ajoutez les premiers contenus de DAFS Services.</span>
+          <span>Suivez les annonces, demandes et devis enregistrés dans Supabase.</span>
         </div>
         <div className="welcome-actions">
           <Button icon={Plus} onClick={onAdd}>Ajouter une propriété</Button>
@@ -453,30 +559,25 @@ function Dashboard({
       </section>
       <section className="stats-grid">
         <StatCard title="Propriétés" value={String(properties.length)} icon={Building2} tone="blue" caption="Dans l’espace d’administration" />
-        <StatCard title="Réservations" value="0" icon={CalendarDays} tone="gold" />
+        <StatCard title="Demandes WhatsApp" value={String(recentInquiries.filter((item) => item.source === "whatsapp_cta").length)} icon={CalendarDays} tone="gold" caption="Enregistrées par le site" />
         <StatCard title="Demandes clients" value={String(inquiryCount)} icon={MessageSquareText} tone="purple" />
-        <StatCard title="Devis" value="0" icon={FileText} tone="green" />
+        <StatCard title="Devis" value={String(estimateCount)} icon={FileText} tone="green" caption="Dans le suivi de construction" />
       </section>
       <section className="bottom-grid">
         <article className="panel recent-panel empty-dashboard-panel">
           <div className="panel-heading">
             <div>
-              <h2>Votre espace est prêt</h2>
-              <p>Les contenus apparaîtront ici après leur ajout dans l’administration.</p>
+              <h2>Demandes récentes</h2>
+              <p>Les derniers messages reçus depuis le formulaire et WhatsApp.</p>
             </div>
           </div>
-          <div className="dashboard-empty-state">
-            <Building2 size={28} />
-            <strong>Aucune annonce pour le moment</strong>
-            <span>Commencez par ajouter un bien immobilier.</span>
-            <Button onClick={onAdd}>Ajouter une propriété</Button>
-          </div>
+          {recentInquiries.length ? <div className="dashboard-activity-list">{recentInquiries.slice(0, 5).map((inquiry) => <button key={inquiry.id} onClick={() => navigate("requests")}><span><strong>{inquiry.subject}</strong><small>{inquiry.name} · {inquiry.date}</small></span><Badge tone={inquiry.source === "whatsapp_cta" ? "success" : "neutral"}>{inquiry.source === "whatsapp_cta" ? "WhatsApp" : inquiry.status === "new" ? "Nouvelle" : "Formulaire"}</Badge></button>)}</div> : <div className="dashboard-empty-state"><MessageSquareText size={26} /><strong>Aucune demande enregistrée</strong><span>Les messages reçus s’afficheront ici.</span></div>}
         </article>
         <article className="panel quick-panel">
           <div className="panel-heading">
             <div>
               <h2>Modules</h2>
-              <p>Ajoutez les informations quand elles seront disponibles.</p>
+              <p>Accédez aux principales fonctions de gestion.</p>
             </div>
           </div>
           <div className="quick-list">
@@ -492,7 +593,12 @@ function Dashboard({
             </button>
             <button onClick={() => navigate("estimates")}>
               <span className="quick-green"><CircleDollarSign size={18} /></span>
-              <div><strong>Devis de construction</strong><small>Configurer les barèmes</small></div>
+              <div><strong>Devis de construction</strong><small>Créer et suivre les devis</small></div>
+              <ChevronRight size={16} />
+            </button>
+            <button onClick={() => navigate("requests")}>
+              <span className="quick-purple"><MessageSquareText size={18} /></span>
+              <div><strong>Demandes clients</strong><small>Revoir les contacts WhatsApp et formulaire</small></div>
               <ChevronRight size={16} />
             </button>
             <button onClick={() => navigate("settings")}>
@@ -833,6 +939,12 @@ function InquiriesPage({
   inquiries: InquiryRecord[];
   onStatusChange: (inquiry: InquiryRecord, status: InquiryRecord["status"]) => void;
 }) {
+  const [query, setQuery] = useState("");
+  const [sourceFilter, setSourceFilter] = useState("all");
+  const filtered = inquiries.filter((inquiry) => {
+    const text = `${inquiry.reference} ${inquiry.name} ${inquiry.contact} ${inquiry.subject} ${inquiry.message}`.toLowerCase();
+    return text.includes(query.trim().toLowerCase()) && (sourceFilter === "all" || inquiry.source === sourceFilter);
+  });
   const labels: Record<InquiryRecord["status"], string> = {
     new: "Nouvelle",
     in_progress: "En cours",
@@ -840,6 +952,18 @@ function InquiriesPage({
     resolved: "Résolue",
     archived: "Archivée",
   };
+  const exportRows = filtered.map((inquiry) => [
+    inquiry.reference,
+    inquiry.name,
+    inquiry.contact,
+    inquiry.subject,
+    inquiry.type,
+    inquiry.source === "whatsapp_cta" ? "WhatsApp" : "Formulaire du site",
+    inquiry.date,
+    labels[inquiry.status],
+    inquiry.message,
+  ]);
+  const exportHeaders = ["Référence", "Client", "Coordonnées", "Objet", "Type", "Origine", "Date", "Suivi", "Message"];
   return (
     <div className="page-content">
       <ListHeader
@@ -856,15 +980,28 @@ function InquiriesPage({
         <div><strong>{inquiries.filter((item) => item.status === "resolved").length}</strong><span>Résolues</span></div>
       </div>
       <article className="panel table-panel">
+        <div className="table-toolbar">
+          <label className="table-search"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Rechercher une demande…" aria-label="Rechercher dans les demandes" /></label>
+          <div className="export-actions">
+            <select value={sourceFilter} onChange={(event) => setSourceFilter(event.target.value)} aria-label="Filtrer par origine">
+              <option value="all">Toutes les origines</option>
+              <option value="whatsapp_cta">WhatsApp</option>
+              <option value="public_site">Formulaire du site</option>
+            </select>
+            <Button variant="secondary" icon={Download} disabled={!filtered.length} onClick={() => exportCsv("dafs-demandes.csv", [exportHeaders, ...exportRows])}>Exporter CSV</Button>
+            <Button variant="secondary" icon={FileText} disabled={!filtered.length} onClick={() => printTable("Demandes clients DAFS Sarlu", exportHeaders, exportRows)}>Exporter PDF</Button>
+          </div>
+        </div>
         <div className="responsive-table">
           <table>
-            <thead><tr><th>Référence</th><th>Client</th><th>Demande</th><th>Type</th><th>Date</th><th>Suivi</th></tr></thead>
+            <thead><tr><th>Référence</th><th>Client</th><th>Demande</th><th>Origine</th><th>Type</th><th>Date</th><th>Suivi</th></tr></thead>
             <tbody>
-              {inquiries.map((inquiry) => (
+              {filtered.map((inquiry) => (
                 <tr key={inquiry.id}>
                   <td><strong>{inquiry.reference}</strong></td>
                   <td><div><strong>{inquiry.name}</strong><br /><small>{inquiry.contact}</small></div></td>
                   <td><details><summary>{inquiry.subject}</summary><p>{inquiry.message}</p></details></td>
+                  <td><Badge tone={inquiry.source === "whatsapp_cta" ? "success" : "neutral"}>{inquiry.source === "whatsapp_cta" ? "WhatsApp" : "Formulaire"}</Badge></td>
                   <td>{inquiry.type}</td>
                   <td>{inquiry.date}</td>
                   <td><select aria-label={`Statut de ${inquiry.reference}`} value={inquiry.status} onChange={(event) => onStatusChange(inquiry, event.target.value as InquiryRecord["status"])}>
@@ -872,7 +1009,7 @@ function InquiriesPage({
                   </select></td>
                 </tr>
               ))}
-              {!inquiries.length && <tr><td colSpan={6} className="empty-table-cell">Aucune demande reçue pour le moment.</td></tr>}
+              {!filtered.length && <tr><td colSpan={7} className="empty-table-cell">Aucune demande ne correspond à ces critères.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -941,183 +1078,112 @@ function PlanModal({
   );
 }
 
-const sectionData: Record<
-  Exclude<Page, "dashboard" | "properties" | "settings" | "site">,
-  {
-    eyebrow: string;
-    description: string;
-    action: string;
-    cards: { label: string; value: string; note: string }[];
-    columns: string[];
-    rows: string[][];
-  }
-> = {
-  requests: {
-    eyebrow: "RELATION CLIENT",
-    description: "Les réservations, visites et demandes clients apparaîtront ici.",
-    action: "Ajouter une demande",
-    cards: [
-      { label: "Demandes reçues", value: "0", note: "Aucune donnée" },
-      { label: "Visites", value: "0", note: "Aucune donnée" },
-      { label: "Réservations", value: "0", note: "Aucune donnée" },
-      { label: "Demandes à traiter", value: "0", note: "Aucune donnée" },
-    ],
-    columns: ["Client", "Objet", "Type", "Responsable", "Date", "Statut"],
-    rows: [],
-  },
-  plans: {
-    eyebrow: "ARCHITECTURE",
-    description: "Ajoutez les plans et fichiers que DAFS Services souhaite publier.",
-    action: "Ajouter un plan",
-    cards: [
-      { label: "Plans publiés", value: "0", note: "Aucune donnée" },
-      { label: "Brouillons", value: "0", note: "Aucune donnée" },
-      { label: "Accès autorisés", value: "0", note: "Aucune donnée" },
-      { label: "Téléchargements", value: "0", note: "Aucune donnée" },
-    ],
-    columns: ["Plan", "Référence", "Catégorie", "Surface", "Niveaux", "Prix", "Statut"],
-    rows: [],
-  },
-  estimates: {
-    eyebrow: "CONSTRUCTION",
-    description: "Configurez les barèmes avant de proposer un simulateur public.",
-    action: "Créer un devis",
-    cards: [
-      { label: "Devis générés", value: "0", note: "Aucune donnée" },
-      { label: "En discussion", value: "0", note: "Aucune donnée" },
-      { label: "Acceptés", value: "0", note: "Aucune donnée" },
-      { label: "Barèmes actifs", value: "0", note: "Aucune donnée" },
-    ],
-    columns: ["Référence", "Client", "Construction", "Surface", "Finition", "Budget estimé", "Statut"],
-    rows: [],
-  },
-  users: {
-    eyebrow: "ACCÈS & PERMISSIONS",
-    description: "Les comptes et permissions seront affichés après la configuration de l’accès administrateur.",
-    action: "Inviter un utilisateur",
-    cards: [
-      { label: "Utilisateurs actifs", value: "0", note: "Aucune donnée" },
-      { label: "Invitations", value: "0", note: "Aucune donnée" },
-      { label: "Sessions actives", value: "0", note: "Aucune donnée" },
-      { label: "Alertes sécurité", value: "0", note: "Aucune donnée" },
-    ],
-    columns: ["Utilisateur", "E-mail", "Rôle", "Téléphone", "Dernière connexion", "Statut"],
-    rows: [],
-  },
-  reports: {
-    eyebrow: "PERFORMANCE",
-    description: "Les rapports seront disponibles après la collecte de données réelles.",
-    action: "Exporter le rapport",
-    cards: [
-      { label: "Vues des annonces", value: "0", note: "Aucune donnée" },
-      { label: "Demandes reçues", value: "0", note: "Aucune donnée" },
-      { label: "Taux de conversion", value: "0", note: "Aucune donnée" },
-      { label: "Valeur des devis", value: "0", note: "Aucune donnée" },
-    ],
-    columns: ["Indicateur", "Module", "Période actuelle", "Période précédente", "Variation", "Tendance"],
-    rows: [],
-  },
+const estimateStatusLabels: Record<EstimateStatus, string> = {
+  draft: "Brouillon", in_progress: "En préparation", sent: "Envoyé",
+  accepted: "Accepté", rejected: "Refusé", archived: "Archivé",
 };
 
-function ModulePage({ page }: { page: Exclude<Page, "dashboard" | "properties" | "settings" | "site"> }) {
-  const data = sectionData[page];
-  const rows: string[][] = [];
-  return (
-    <div className="page-content">
-      <ListHeader
-        eyebrow={data.eyebrow}
-        title={pageTitles[page].title}
-        description={data.description}
-        action={data.action}
-        icon={page === "reports" ? Download : Plus}
-      />
-      <div className="module-stats">
-        {data.cards.map((card, i) => (
-          <article key={card.label}>
-            <span className={`module-icon module-icon-${i}`}>
-              <TrendingUp size={17} />
-            </span>
-            <div>
-              <p>{card.label}</p>
-              <strong>0</strong>
-              <small>Aucune donnée enregistrée</small>
-            </div>
-          </article>
-        ))}
-      </div>
-      <article className="panel table-panel module-table">
-        <div className="table-toolbar">
-          <label className="table-search">
-            <Search size={16} />
-            <input placeholder="Aucune donnée disponible" disabled />
-          </label>
-          <div>
-            <Button variant="secondary" icon={SlidersHorizontal} disabled>
-              Filtrer
-            </Button>
-            <Button variant="secondary" icon={Download} disabled>
-              Exporter
-            </Button>
-          </div>
-        </div>
-        <div className="responsive-table">
-          <table>
-            <thead>
-              <tr>
-                {data.columns.map((c) => (
-                  <th key={c}>{c}</th>
-                ))}
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.length ? rows.map((row, i) => (
-                <tr key={i}>
-                  {row.map((cell, j) => (
-                    <td key={j}>
-                      {j === row.length - 1 ? (
-                        <Badge
-                          tone={
-                            cell === "Actif" ||
-                            cell === "Publié" ||
-                            cell === "Accepté" ||
-                            cell === "Résolu" ||
-                            cell === "Hausse"
-                              ? "success"
-                              : cell === "Nouveau" || cell === "Envoyé"
-                                ? "info"
-                                : cell === "En cours" ||
-                                    cell === "En discussion" ||
-                                    cell === "À traiter"
-                                  ? "warning"
-                                  : "neutral"
-                          }
-                        >
-                          {cell}
-                        </Badge>
-                      ) : j === 0 ? (
-                        <strong>{cell}</strong>
-                      ) : (
-                        cell
-                      )}
-                    </td>
-                  ))}
-                  <td>
-                    <Button variant="icon" icon={MoreHorizontal} />
-                  </td>
-                </tr>
-              )) : (
-                <tr><td className="empty-table-cell" colSpan={data.columns.length + 1}>Aucune donnée enregistrée pour le moment.</td></tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-        <div className="pagination">
-          <span>Aucun enregistrement</span>
-        </div>
-      </article>
+function EstimateModal({ estimate, close, onSave }: { estimate: EstimateRecord | null; close: () => void; onSave: (draft: EstimateDraft, estimateId?: string) => Promise<void> }) {
+  const [draft, setDraft] = useState<EstimateDraft>(() => ({
+    clientName: estimate?.clientName ?? "", email: estimate?.email ?? "", phone: estimate?.phone ?? "",
+    projectType: estimate?.projectType ?? "Maison", location: estimate?.location ?? "", area: estimate?.area?.toString() ?? "",
+    finishLevel: estimate?.finishLevel ?? "", amount: estimate?.amount?.toString() ?? "", currency: estimate?.currency ?? "USD",
+    status: estimate?.status ?? "draft", notes: estimate?.notes ?? "",
+  }));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  const update = <K extends keyof EstimateDraft>(key: K, value: EstimateDraft[K]) => setDraft((current) => ({ ...current, [key]: value }));
+  if (saved) return <div className="modal-backdrop"><section className="success-modal"><div className="success-check"><Check size={30} /></div><h2>Devis enregistré</h2><p>Le devis est disponible dans l’espace d’administration.</p><Button onClick={close}>Retour aux devis</Button></section></div>;
+  return <div className="modal-backdrop"><form className="modal" onSubmit={async (event) => {
+    event.preventDefault(); setSaving(true); setError("");
+    try { await onSave(draft, estimate?.id); setSaved(true); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Le devis n’a pas pu être enregistré."); }
+    finally { setSaving(false); }
+  }}>
+    <div className="modal-header"><div><p className="eyebrow">{estimate ? "MODIFIER LE DEVIS" : "NOUVEAU DEVIS"}</p><h2>{estimate ? `Devis ${estimate.reference}` : "Créer un devis de construction"}</h2><span>Le montant reste indicatif jusqu’à validation par DAFS Sarlu.</span></div><Button variant="icon" icon={X} onClick={close} /></div>
+    <div className="modal-body form-grid">
+      <label><span>Nom du client *</span><input required maxLength={150} value={draft.clientName} onChange={(event) => update("clientName", event.target.value)} /></label>
+      <label><span>Téléphone</span><input maxLength={30} value={draft.phone} onChange={(event) => update("phone", event.target.value)} /></label>
+      <label><span>E-mail</span><input type="email" maxLength={255} value={draft.email} onChange={(event) => update("email", event.target.value)} /></label>
+      <label><span>Type de projet *</span><input required maxLength={120} value={draft.projectType} onChange={(event) => update("projectType", event.target.value)} placeholder="Maison, villa, extension…" /></label>
+      <label className="full-field"><span>Localisation</span><input maxLength={250} value={draft.location} onChange={(event) => update("location", event.target.value)} /></label>
+      <label><span>Surface bâtie (m²)</span><input type="number" min="1" step="0.01" value={draft.area} onChange={(event) => update("area", event.target.value)} /></label>
+      <label><span>Niveau de finition</span><input maxLength={120} value={draft.finishLevel} onChange={(event) => update("finishLevel", event.target.value)} /></label>
+      <label><span>Budget estimé</span><input type="number" min="0" step="0.01" value={draft.amount} onChange={(event) => update("amount", event.target.value)} /></label>
+      <label><span>Devise</span><select value={draft.currency} onChange={(event) => update("currency", event.target.value)}><option>USD</option><option>CDF</option><option>EUR</option></select></label>
+      <label><span>Statut</span><select value={draft.status} onChange={(event) => update("status", event.target.value as EstimateStatus)}>{Object.entries(estimateStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+      <label className="full-field"><span>Notes et périmètre</span><textarea rows={4} maxLength={5000} value={draft.notes} onChange={(event) => update("notes", event.target.value)} placeholder="Hypothèses, matériaux, exclusions ou prochaine étape…" /></label>
     </div>
-  );
+    {error && <p className="form-error" role="alert">{error}</p>}
+    <div className="modal-footer"><Button variant="ghost" onClick={close}>Annuler</Button><Button type="submit" disabled={saving}>{saving ? "Enregistrement…" : "Enregistrer le devis"}</Button></div>
+  </form></div>;
+}
+
+function EstimatesPage({ estimates, onAdd, onEdit, onDelete, onStatusChange }: { estimates: EstimateRecord[]; onAdd: () => void; onEdit: (estimate: EstimateRecord) => void; onDelete: (estimate: EstimateRecord) => void; onStatusChange: (estimate: EstimateRecord, status: EstimateStatus) => void }) {
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const filtered = estimates.filter((estimate) => `${estimate.reference} ${estimate.clientName} ${estimate.projectType} ${estimate.location}`.toLowerCase().includes(query.trim().toLowerCase()) && (statusFilter === "all" || estimate.status === statusFilter));
+  const amountLabel = (estimate: EstimateRecord) => estimate.amount === null ? "À préciser" : new Intl.NumberFormat("fr-FR", { style: "currency", currency: estimate.currency }).format(estimate.amount);
+  return <div className="page-content">
+    <ListHeader eyebrow="CONSTRUCTION" title="Devis de construction" description="Créez et suivez les propositions de construction adressées aux clients." action="Créer un devis" onAction={onAdd} />
+    <div className="inline-stats"><div className="inline-stat-active"><strong>{estimates.length}</strong><span>Total</span></div><div><strong>{estimates.filter((item) => item.status === "draft" || item.status === "in_progress").length}</strong><span>À préparer</span></div><div><strong>{estimates.filter((item) => item.status === "sent").length}</strong><span>Envoyés</span></div><div><strong>{estimates.filter((item) => item.status === "accepted").length}</strong><span>Acceptés</span></div></div>
+    <article className="panel table-panel"><div className="table-toolbar"><label className="table-search"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Rechercher un client ou une référence…" aria-label="Rechercher un devis" /></label><div><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} aria-label="Filtrer les devis"><option value="all">Tous les statuts</option>{Object.entries(estimateStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div></div>
+      <div className="responsive-table"><table><thead><tr><th>Référence</th><th>Client</th><th>Projet</th><th>Surface</th><th>Finition</th><th>Budget estimé</th><th>Statut</th><th>Actions</th></tr></thead><tbody>
+        {filtered.map((estimate) => <tr key={estimate.id}><td><strong>{estimate.reference}</strong><br /><small>{estimate.location || "Lieu à préciser"}</small></td><td><strong>{estimate.clientName}</strong><br /><small>{[estimate.email, estimate.phone].filter(Boolean).join(" · ") || "Coordonnées à compléter"}</small></td><td>{estimate.projectType}</td><td>{estimate.area ? `${estimate.area} m²` : "—"}</td><td>{estimate.finishLevel || "À préciser"}</td><td><strong>{amountLabel(estimate)}</strong></td><td><select aria-label={`Statut du devis ${estimate.reference}`} value={estimate.status} onChange={(event) => onStatusChange(estimate, event.target.value as EstimateStatus)}>{Object.entries(estimateStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></td><td><div className="row-actions"><Button variant="icon" icon={Printer} onClick={() => printEstimate(estimate)} title={`Imprimer la fiche ou enregistrer ${estimate.reference} en PDF`} /><Button variant="icon" icon={Pencil} onClick={() => onEdit(estimate)} title={`Modifier ${estimate.reference}`} /><Button variant="icon" icon={Trash2} onClick={() => onDelete(estimate)} title={`Supprimer ${estimate.reference}`} /></div></td></tr>)}
+        {!filtered.length && <tr><td colSpan={8} className="empty-table-cell">Aucun devis ne correspond à ces critères.</td></tr>}
+      </tbody></table></div>
+    </article>
+  </div>;
+}
+
+const assignableRoles: [string, string][] = [
+  ["admin", "Administrateur"], ["property_manager", "Gestionnaire immobilier"],
+  ["architectural_manager", "Gestionnaire architectural"], ["estimate_manager", "Gestionnaire des devis"],
+  ["content_editor", "Éditeur de contenu"],
+];
+
+function InviteUserModal({ close, onInvite }: { close: () => void; onInvite: (draft: UserDraft) => Promise<void> }) {
+  const [draft, setDraft] = useState<UserDraft>({ email: "", firstName: "", lastName: "", role: "content_editor" });
+  const [pending, setPending] = useState(false); const [error, setError] = useState(""); const [sent, setSent] = useState(false);
+  const update = <K extends keyof UserDraft>(key: K, value: UserDraft[K]) => setDraft((current) => ({ ...current, [key]: value }));
+  if (sent) return <div className="modal-backdrop"><section className="success-modal"><div className="success-check"><Check size={30} /></div><h2>Invitation envoyée</h2><p>La personne recevra un e-mail pour terminer la création de son compte.</p><Button onClick={close}>Retour aux utilisateurs</Button></section></div>;
+  return <div className="modal-backdrop"><form className="modal" onSubmit={async (event) => { event.preventDefault(); setPending(true); setError(""); try { await onInvite(draft); setSent(true); } catch (cause) { setError(cause instanceof Error ? cause.message : "L’invitation a échoué."); } finally { setPending(false); } }}>
+    <div className="modal-header"><div><p className="eyebrow">GESTION DES ACCÈS</p><h2>Inviter un utilisateur</h2><span>Un lien de création de compte sera envoyé par e-mail.</span></div><Button variant="icon" icon={X} onClick={close} /></div>
+    <div className="modal-body form-grid"><label><span>Prénom</span><input maxLength={100} value={draft.firstName} onChange={(event) => update("firstName", event.target.value)} /></label><label><span>Nom</span><input maxLength={100} value={draft.lastName} onChange={(event) => update("lastName", event.target.value)} /></label><label className="full-field"><span>Adresse e-mail *</span><input type="email" required maxLength={255} value={draft.email} onChange={(event) => update("email", event.target.value)} /></label><label className="full-field"><span>Rôle *</span><select value={draft.role} onChange={(event) => update("role", event.target.value)}>{assignableRoles.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label></div>
+    {error && <p className="form-error" role="alert">{error}</p>}<div className="modal-footer"><Button variant="ghost" onClick={close}>Annuler</Button><Button type="submit" disabled={pending}>{pending ? "Envoi…" : "Envoyer l’invitation"}</Button></div>
+  </form></div>;
+}
+
+function UsersPage({ users, loading, error, canManage, currentUserId, onInvite, onDelete }: { users: ManagedUser[]; loading: boolean; error: string; canManage: boolean; currentUserId: string; onInvite: (draft: UserDraft) => Promise<void>; onDelete: (user: ManagedUser) => void }) {
+  const [inviteOpen, setInviteOpen] = useState(false);
+  if (!canManage) return <div className="page-content"><ListHeader eyebrow="ACCÈS & PERMISSIONS" title="Utilisateurs" description="La gestion des comptes est réservée au super administrateur." action="Inviter un utilisateur" icon={Users} /><article className="panel permission-note"><ShieldCheck size={22} /><p>Connectez-vous avec un compte super administrateur pour inviter ou supprimer les comptes de l’équipe.</p></article></div>;
+  const statusLabel = (user: ManagedUser) => !user.confirmedAt ? "Invitation en attente" : user.active ? "Actif" : "Désactivé";
+  return <div className="page-content"><ListHeader eyebrow="ACCÈS & PERMISSIONS" title="Utilisateurs" description="Invitez les membres de l’équipe et attribuez-leur un rôle d’accès." action="Inviter un utilisateur" onAction={() => setInviteOpen(true)} />
+    <div className="inline-stats"><div className="inline-stat-active"><strong>{users.length}</strong><span>Comptes</span></div><div><strong>{users.filter((user) => user.active).length}</strong><span>Actifs</span></div><div><strong>{users.filter((user) => !user.confirmedAt).length}</strong><span>Invitations en attente</span></div></div>
+    {error && <div className="data-error" role="alert">{error}</div>}
+    <article className="panel table-panel"><div className="responsive-table"><table><thead><tr><th>Utilisateur</th><th>E-mail</th><th>Rôle</th><th>Dernière connexion</th><th>Statut</th><th>Actions</th></tr></thead><tbody>
+      {users.map((user) => <tr key={user.id}><td><strong>{[user.firstName, user.lastName].filter(Boolean).join(" ") || "Nom à compléter"}</strong></td><td>{user.email}</td><td>{user.roles.join(", ") || "Aucun rôle"}</td><td>{user.lastSignInAt ? new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" }).format(new Date(user.lastSignInAt)) : "Jamais connecté"}</td><td><Badge tone={user.confirmedAt && user.active ? "success" : "warning"}>{statusLabel(user)}</Badge></td><td><div className="row-actions">{user.id !== currentUserId && !user.roleNames.includes("super_admin") && <Button variant="icon" icon={Trash2} onClick={() => { if (window.confirm(`Supprimer le compte ${user.email} ? Cette action est définitive.`)) onDelete(user); }} title={`Supprimer ${user.email}`} />}</div></td></tr>)}
+      {!loading && !users.length && <tr><td colSpan={6} className="empty-table-cell">Aucun compte à afficher.</td></tr>}{loading && <tr><td colSpan={6} className="empty-table-cell">Chargement des comptes…</td></tr>}
+    </tbody></table></div></article><p className="muted-note">Les comptes super administrateur ne peuvent pas être supprimés depuis cet écran.</p>
+    {inviteOpen && <InviteUserModal close={() => setInviteOpen(false)} onInvite={onInvite} />}
+  </div>;
+}
+
+function ReportsPage({ properties, inquiries, estimates }: { properties: PropertyRecord[]; inquiries: InquiryRecord[]; estimates: EstimateRecord[] }) {
+  const whatsapp = inquiries.filter((item) => item.source === "whatsapp_cta");
+  const formRequests = inquiries.filter((item) => item.source !== "whatsapp_cta");
+  const rows = [["Annonces publiées", String(properties.filter((item) => item.status === "Publiée").length), String(properties.length)], ["Clics WhatsApp enregistrés", String(whatsapp.length), String(inquiries.length)], ["Demandes via formulaire", String(formRequests.length), String(inquiries.length)], ["Devis acceptés", String(estimates.filter((item) => item.status === "accepted").length), String(estimates.length)]];
+  const headers = ["Indicateur", "Valeur", "Total associé"];
+  const cards: { label: string; value: string; icon: Icon }[] = [
+    { label: "Annonces publiées", value: rows[0][1], icon: Building2 }, { label: "Demandes reçues", value: String(inquiries.length), icon: MessageSquareText },
+    { label: "Clics WhatsApp", value: String(whatsapp.length), icon: Activity }, { label: "Devis acceptés", value: rows[3][1], icon: FileText },
+  ];
+  return <div className="page-content"><ListHeader eyebrow="PERFORMANCE" title="Rapports & analyses" description="Suivez les annonces, demandes et devis enregistrés." action="Exporter CSV" onAction={() => exportCsv("dafs-rapport.csv", [headers, ...rows])} icon={Download} />
+    <div className="module-stats">{cards.map(({ label, value, icon: IconComponent }) => <article key={label}><span className="module-icon module-icon-0"><IconComponent size={17} /></span><div><p>{label}</p><strong>{value}</strong><small>Données enregistrées</small></div></article>)}</div>
+    <article className="panel report-note"><strong>Portée du rapport</strong><p>Les vues de pages ne sont pas mesurées par le site. Ces indicateurs comptent uniquement les annonces, demandes et devis enregistrés dans Supabase.</p></article>
+    <article className="panel table-panel module-table"><div className="responsive-table"><table><thead><tr>{headers.map((header) => <th key={header}>{header}</th>)}</tr></thead><tbody>{rows.map((row) => <tr key={row[0]}><td><strong>{row[0]}</strong></td><td>{row[1]}</td><td>{row[2]}</td></tr>)}</tbody></table></div></article>
+  </div>;
 }
 
 function SettingsPage({
@@ -1287,7 +1353,7 @@ function PropertyModal({
       neighborhood: property?.neighborhood ?? "",
       address: property?.address ?? "",
       price: amount,
-      isNegotiable: property?.isNegotiable ?? false,
+      isNegotiable: property?.isNegotiable ?? true,
       currency,
       bedrooms: property?.bedrooms?.toString() ?? "",
       bathrooms: property?.bathrooms?.toString() ?? "",
@@ -1481,7 +1547,7 @@ function PropertyModal({
               <p>
                 {draft.title} · {draft.category} · {draft.city || "Ville non renseignée"}
                 {draft.municipality ? `, ${draft.municipality}` : ""}
-                {draft.price ? ` · ${draft.price} ${draft.currency}` : " · Prix sur demande"}
+                {draft.price ? ` · ${draft.price} ${draft.currency}` : draft.isNegotiable ? " · Prix à discuter" : " · Prix sur demande"}
               </p>
               <div>
                 <CheckCircle2 size={16} />
@@ -1545,7 +1611,8 @@ function PropertyModal({
   );
 }
 
-function NotificationPanel({ close }: { close: () => void }) {
+function NotificationPanel({ inquiries, close, navigate }: { inquiries: InquiryRecord[]; close: () => void; navigate: (page: Page) => void }) {
+  const newInquiries = inquiries.filter((inquiry) => inquiry.status === "new").slice(0, 8);
   return (
     <>
       <div className="panel-backdrop" onClick={close} />
@@ -1553,12 +1620,12 @@ function NotificationPanel({ close }: { close: () => void }) {
         <div className="notification-head">
           <div>
             <h2>Notifications</h2>
-            <span>Aucune notification</span>
+            <span>{newInquiries.length ? `${newInquiries.length} demande${newInquiries.length === 1 ? "" : "s"} à traiter` : "Tout est à jour"}</span>
           </div>
           <Button variant="icon" icon={X} onClick={close} />
         </div>
-        <div className="notifications empty-notifications">
-          <p>Les nouvelles demandes et actions importantes apparaîtront ici.</p>
+        <div className={`notifications ${newInquiries.length ? "" : "empty-notifications"}`}>
+          {newInquiries.length ? newInquiries.map((inquiry) => <button className="notification-item" key={inquiry.id} onClick={() => { navigate("requests"); close(); }}><strong>{inquiry.subject}</strong><span>{inquiry.name} · {inquiry.date}</span><Badge tone={inquiry.source === "whatsapp_cta" ? "success" : "neutral"}>{inquiry.source === "whatsapp_cta" ? "WhatsApp" : "Formulaire"}</Badge></button>) : <p>Aucune demande nouvelle.</p>}
         </div>
       </aside>
     </>
@@ -1576,6 +1643,7 @@ function AdminAccess({
 }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [configError, setConfigError] = useState("");
   const [captchaToken, setCaptchaToken] = useState("");
   const captchaRef = useRef<TurnstileInstance | null>(null);
@@ -1613,7 +1681,12 @@ function AdminAccess({
             </label>
             <label>
               Mot de passe
-              <input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} />
+              <span className="password-input-wrap">
+                <input type={showPassword ? "text" : "password"} autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} />
+                <button type="button" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"} aria-pressed={showPassword}>
+                  {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+              </span>
             </label>
             {captchaSiteKey && <Turnstile
               ref={captchaRef}
@@ -1638,6 +1711,8 @@ function App() {
   const [managedProperties, setManagedProperties] = useState<PropertyRecord[]>(properties);
   const [managedPlans, setManagedPlans] = useState<PlanRecord[]>([]);
   const [managedInquiries, setManagedInquiries] = useState<InquiryRecord[]>([]);
+  const [managedEstimates, setManagedEstimates] = useState<EstimateRecord[]>([]);
+  const [managedUsers, setManagedUsers] = useState<ManagedUser[]>([]);
   const [companySettings, setCompanySettings] = useState<CompanySettings>({
     company_name: "DAFS SERVICES",
     legal_name: "",
@@ -1655,15 +1730,20 @@ function App() {
   });
   const [propertiesLoading, setPropertiesLoading] = useState(false);
   const [propertiesError, setPropertiesError] = useState("");
+  const [usersError, setUsersError] = useState("");
+  const [usersLoading, setUsersLoading] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [planModalOpen, setPlanModalOpen] = useState(false);
+  const [estimateModalOpen, setEstimateModalOpen] = useState(false);
   const [editingProperty, setEditingProperty] = useState<PropertyRecord | null>(null);
   const [editingPlan, setEditingPlan] = useState<PlanRecord | null>(null);
+  const [editingEstimate, setEditingEstimate] = useState<EstimateRecord | null>(null);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [authPending, setAuthPending] = useState(false);
   const [authError, setAuthError] = useState("");
 
@@ -1693,6 +1773,7 @@ function App() {
     const client = supabase;
     if (!client || !session) {
       setIsAdmin(false);
+      setIsSuperAdmin(false);
       setAuthLoading(false);
       return;
     }
@@ -1708,24 +1789,31 @@ function App() {
       if (profileError || !profile?.is_active) {
         setAuthError("Ce compte n’est pas activé pour l’administration.");
         setIsAdmin(false);
+        setIsSuperAdmin(false);
         setAuthLoading(false);
         await client.auth.signOut();
         return;
       }
       const { data: assignedRoles, error: roleError } = await client
         .from("user_roles")
-        .select("role_id")
+        .select("role_id, roles(name)")
         .eq("user_id", session.user.id);
       if (!active) return;
       if (roleError || !assignedRoles?.length) {
         setAuthError("Aucun rôle d’administration n’est attribué à ce compte.");
         setIsAdmin(false);
+        setIsSuperAdmin(false);
         setAuthLoading(false);
         await client.auth.signOut();
         return;
       }
+      const hasSuperAdminRole = assignedRoles.some((assignment) => {
+        const role = assignment.roles as unknown as { name?: string } | { name?: string }[] | null;
+        return Array.isArray(role) ? role.some((item) => item.name === "super_admin") : role?.name === "super_admin";
+      });
       setAuthError("");
       setIsAdmin(true);
+      setIsSuperAdmin(hasSuperAdminRole);
       setAuthLoading(false);
     };
     void verifyAdministrator();
@@ -1760,9 +1848,10 @@ function App() {
       const status = row.publication_status === "published" ? "Publiée"
         : row.publication_status === "pending_review" ? "À valider"
           : row.publication_status === "archived" ? "Archivée" : "Brouillon";
-      const amount = row.price_amount && row.currency
+      const hasAmount = Boolean(row.price_amount && row.currency);
+      const amount = hasAmount
         ? `${new Intl.NumberFormat("fr-FR", { style: "currency", currency: row.currency }).format(row.price_amount)}${row.pricing_period === "month" ? " / mois" : row.pricing_period === "night" ? " / nuit" : ""}${row.is_negotiable ? " · à discuter" : ""}`
-        : "Prix sur demande";
+        : row.is_negotiable ? "Prix à discuter" : "Prix sur demande";
       return {
         id: row.id,
         ref: row.reference,
@@ -1833,7 +1922,7 @@ function App() {
     if (!client || !session) return;
     const { data, error } = await client
       .from("inquiries")
-      .select("id, reference, full_name, email, phone, inquiry_type, subject, message, status, created_at")
+      .select("id, reference, full_name, email, phone, inquiry_type, subject, message, status, source, created_at")
       .order("created_at", { ascending: false });
     if (error) {
       setPropertiesError("Les demandes ne peuvent pas être chargées. Vérifiez la migration Supabase.");
@@ -1851,13 +1940,65 @@ function App() {
       id: row.id,
       reference: row.reference,
       name: row.full_name,
-      contact: [row.email, row.phone].filter(Boolean).join(" · "),
+      contact: [row.email, row.phone].filter(Boolean).join(" · ") || (row.source === "whatsapp_cta" ? "Coordonnées à confirmer dans WhatsApp" : "Coordonnées non renseignées"),
       subject: row.subject || "Demande sans objet",
       message: row.message,
-      type: types[row.inquiry_type] ?? row.inquiry_type,
+      type: row.source === "whatsapp_cta" ? "Demande WhatsApp" : types[row.inquiry_type] ?? row.inquiry_type,
       date: new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium" }).format(new Date(row.created_at)),
       status: row.status,
+      source: row.source ?? "public_site",
     })));
+  };
+
+  const loadEstimates = async () => {
+    const client = supabase;
+    if (!client || !session) return;
+    const { data, error } = await client
+      .from("construction_estimates")
+      .select("id, reference, client_name, email, phone, project_type, location, area_m2, finish_level, estimated_amount, currency, status, notes, created_at")
+      .order("created_at", { ascending: false });
+    if (error) {
+      setPropertiesError("Les devis ne peuvent pas être chargés. Appliquez la migration des devis et vérifiez les rôles Supabase.");
+      return;
+    }
+    setManagedEstimates((data ?? []).map((row: any): EstimateRecord => ({
+      id: row.id,
+      reference: row.reference,
+      clientName: row.client_name,
+      email: row.email ?? "",
+      phone: row.phone ?? "",
+      projectType: row.project_type,
+      location: row.location ?? "",
+      area: row.area_m2 === null ? null : Number(row.area_m2),
+      finishLevel: row.finish_level ?? "",
+      amount: row.estimated_amount === null ? null : Number(row.estimated_amount),
+      currency: row.currency,
+      status: row.status as EstimateStatus,
+      notes: row.notes ?? "",
+      createdAt: row.created_at,
+    })));
+  };
+
+  const loadAdminUsers = async () => {
+    if (!session?.access_token || !isSuperAdmin) return;
+    setUsersLoading(true);
+    setUsersError("");
+    try {
+      const response = await fetch("/api/admin/users", {
+        headers: { authorization: `Bearer ${session.access_token}` },
+        cache: "no-store",
+      });
+      const result = (await response.json()) as { users?: Omit<ManagedUser, "roleNames">[]; error?: string };
+      if (!response.ok) throw new Error(result.error || "Les utilisateurs n’ont pas pu être chargés.");
+      setManagedUsers((result.users ?? []).map((user) => ({
+        ...user,
+        roleNames: user.roles.map((role) => assignableRoles.find(([, label]) => label === role)?.[0] ?? (role === "Super administrateur" ? "super_admin" : role)),
+      })));
+    } catch (cause) {
+      setUsersError(cause instanceof Error ? cause.message : "Les utilisateurs n’ont pas pu être chargés.");
+    } finally {
+      setUsersLoading(false);
+    }
   };
 
   const loadCompanySettings = async () => {
@@ -1895,9 +2036,19 @@ function App() {
       void loadProperties();
       void loadPlans();
       void loadInquiries();
+      void loadEstimates();
       void loadCompanySettings();
     }
   }, [isAdmin, session]);
+
+  useEffect(() => {
+    if (isAdmin && isSuperAdmin) {
+      void loadAdminUsers();
+    } else {
+      setManagedUsers([]);
+      setUsersError("");
+    }
+  }, [isAdmin, isSuperAdmin, session]);
 
   const savePlan = async (draft: PlanDraft, planId?: string) => {
     const client = supabase;
@@ -1990,6 +2141,76 @@ function App() {
     }
     await loadInquiries();
   };
+
+  const saveEstimate = async (draft: EstimateDraft, estimateId?: string) => {
+    const client = supabase;
+    if (!client || !session) throw new Error("Votre session a expiré. Reconnectez-vous.");
+    const data = {
+      client_name: draft.clientName.trim(),
+      email: draft.email.trim().toLowerCase() || null,
+      phone: draft.phone.trim() || null,
+      project_type: draft.projectType.trim(),
+      location: draft.location.trim() || null,
+      area_m2: draft.area ? Number(draft.area) : null,
+      finish_level: draft.finishLevel.trim() || null,
+      estimated_amount: draft.amount ? Number(draft.amount) : null,
+      currency: draft.currency,
+      status: draft.status,
+      notes: draft.notes.trim(),
+      updated_by: session.user.id,
+    };
+    const result = estimateId
+      ? await client.from("construction_estimates").update(data).eq("id", estimateId)
+      : await client.from("construction_estimates").insert({ ...data, created_by: session.user.id });
+    if (result.error) throw new Error("Le devis n’a pas pu être enregistré. Vérifiez la migration Supabase et les autorisations.");
+    await loadEstimates();
+  };
+
+  const updateEstimateStatus = async (estimate: EstimateRecord, status: EstimateStatus) => {
+    if (!supabase || !session) return;
+    const { error } = await supabase.from("construction_estimates").update({ status, updated_by: session.user.id }).eq("id", estimate.id);
+    if (error) { setPropertiesError("Le statut du devis n’a pas pu être modifié."); return; }
+    await loadEstimates();
+  };
+
+  const deleteEstimate = async (estimate: EstimateRecord) => {
+    if (!supabase || !window.confirm(`Supprimer définitivement le devis ${estimate.reference} ?`)) return;
+    const { error } = await supabase.from("construction_estimates").delete().eq("id", estimate.id);
+    if (error) { setPropertiesError("Le devis n’a pas pu être supprimé."); return; }
+    await loadEstimates();
+  };
+
+  const inviteUser = async (draft: UserDraft) => {
+    if (!session?.access_token) throw new Error("Votre session a expiré. Reconnectez-vous.");
+    const response = await fetch("/api/admin/users", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", authorization: `Bearer ${session.access_token}` },
+      body: JSON.stringify(draft),
+    });
+    const result = (await response.json()) as { error?: string };
+    if (!response.ok) throw new Error(result.error || "L’invitation n’a pas pu être envoyée.");
+    await loadAdminUsers();
+  };
+
+  const deleteAdminUser = async (user: ManagedUser) => {
+    if (!session?.access_token) { setUsersError("Votre session a expiré. Reconnectez-vous."); return; }
+    setUsersError("");
+    const response = await fetch(`/api/admin/users/${encodeURIComponent(user.id)}`, {
+      method: "DELETE",
+      headers: { authorization: `Bearer ${session.access_token}` },
+    });
+    const result = (await response.json()) as { error?: string };
+    if (!response.ok) { setUsersError(result.error || "Le compte n’a pas pu être supprimé."); return; }
+    await loadAdminUsers();
+  };
+
+  const searchRecords = [
+    ...managedProperties.map((property) => ({ title: property.title, detail: `${property.ref} · ${property.location}`, page: "properties" as Page })),
+    ...managedPlans.map((plan) => ({ title: plan.title, detail: `${plan.ref} · ${plan.category}`, page: "plans" as Page })),
+    ...managedInquiries.map((inquiry) => ({ title: inquiry.subject, detail: `${inquiry.reference} · ${inquiry.name}`, page: "requests" as Page })),
+    ...managedEstimates.map((estimate) => ({ title: estimate.clientName, detail: `${estimate.reference} · ${estimate.projectType}`, page: "estimates" as Page })),
+    ...managedUsers.map((user) => ({ title: `${user.firstName} ${user.lastName}`.trim() || user.email, detail: user.email, page: "users" as Page })),
+  ];
 
   const saveCompanySettings = async (settings: CompanySettings) => {
     const client = supabase;
@@ -2141,7 +2362,7 @@ function App() {
 
   const content = useMemo(() => {
     if (page === "dashboard")
-      return <Dashboard properties={managedProperties} inquiryCount={managedInquiries.length} onAdd={() => setModalOpen(true)} navigate={setPage} />;
+      return <Dashboard properties={managedProperties} inquiryCount={managedInquiries.length} estimateCount={managedEstimates.length} recentInquiries={managedInquiries} onAdd={() => setModalOpen(true)} navigate={setPage} />;
     if (page === "properties")
       return (
         <PropertyPage
@@ -2176,10 +2397,13 @@ function App() {
       );
     if (page === "requests")
       return <InquiriesPage inquiries={managedInquiries} onStatusChange={(inquiry, status) => { void updateInquiryStatus(inquiry, status); }} />;
+    if (page === "estimates") return <EstimatesPage estimates={managedEstimates} onAdd={() => { setEditingEstimate(null); setEstimateModalOpen(true); }} onEdit={(estimate) => { setEditingEstimate(estimate); setEstimateModalOpen(true); }} onDelete={(estimate) => { void deleteEstimate(estimate); }} onStatusChange={(estimate, status) => { void updateEstimateStatus(estimate, status); }} />;
+    if (page === "users") return <UsersPage users={managedUsers} loading={usersLoading} error={usersError} canManage={isSuperAdmin} currentUserId={session?.user.id ?? ""} onInvite={inviteUser} onDelete={(user) => { void deleteAdminUser(user); }} />;
+    if (page === "reports") return <ReportsPage properties={managedProperties} inquiries={managedInquiries} estimates={managedEstimates} />;
     if (page === "settings") return <SettingsPage settings={companySettings} onSave={saveCompanySettings} />;
     if (page === "site") return <SiteContentPage />;
-    return <ModulePage page={page} />;
-  }, [page, managedProperties, managedPlans, managedInquiries, companySettings]);
+    return null;
+  }, [page, managedProperties, managedPlans, managedInquiries, managedEstimates, managedUsers, companySettings, isSuperAdmin, usersLoading, usersError, session]);
 
   if (authLoading) {
     return <main className="admin-auth-screen"><div className="admin-auth-card">Connexion à l’espace d’administration…</div></main>;
@@ -2196,12 +2420,20 @@ function App() {
         open={sidebarOpen}
         close={() => setSidebarOpen(false)}
         signOut={() => { void supabase?.auth.signOut(); }}
+        accountName={[
+          typeof session?.user.user_metadata?.first_name === "string" ? session.user.user_metadata.first_name : "",
+          typeof session?.user.user_metadata?.last_name === "string" ? session.user.user_metadata.last_name : "",
+        ].filter(Boolean).join(" ") || session?.user.email || "Administrateur"}
+        accountEmail={session?.user.email ?? ""}
+        roleLabel={isSuperAdmin ? "Super administrateur" : "Équipe DAFS"}
       />
       <main className="main-shell">
         <Topbar
           page={page}
           openMenu={() => setSidebarOpen(true)}
           openNotifications={() => setNotificationsOpen(true)}
+          searchRecords={searchRecords}
+          onNavigate={setPage}
         />
         {propertiesError && <div className="data-error" role="alert">{propertiesError}</div>}
         {propertiesLoading && <div className="data-loading">Chargement des annonces…</div>}
@@ -2227,7 +2459,14 @@ function App() {
           }}
         />
       )}
-      {notificationsOpen && <NotificationPanel close={() => setNotificationsOpen(false)} />}
+      {estimateModalOpen && (
+        <EstimateModal
+          estimate={editingEstimate}
+          onSave={saveEstimate}
+          close={() => { setEstimateModalOpen(false); setEditingEstimate(null); }}
+        />
+      )}
+      {notificationsOpen && <NotificationPanel inquiries={managedInquiries} close={() => setNotificationsOpen(false)} navigate={setPage} />}
     </div>
   );
 }
